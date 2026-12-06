@@ -10,9 +10,10 @@
   },
   "scripts": {
     "sprite": "node bridges/libresprite_bridge.js",
+    "audio": "node bridges/sfx_8bit.js",
     "render": "node engine/render.js",
     "check": "node engine/render.js --check",
-    "demo": "node bridges/libresprite_bridge.js --spec bridges/specs/slime.json && node bridges/libresprite_bridge.js --spec bridges/specs/forest_bg.json && node engine/render.js templates/demo-scene"
+    "demo": "node bridges/libresprite_bridge.js --spec bridges/specs/slime.json && node bridges/libresprite_bridge.js --spec bridges/specs/forest_bg.json && node bridges/sfx_8bit.js --from-html templates/demo-scene/index.html --out templates/demo-scene/assets --prefix scene && node engine/render.js templates/demo-scene"
   },
   "dependencies": {
     "hyperframes": "^0.10.15"

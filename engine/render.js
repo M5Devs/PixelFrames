@@ -60,8 +60,8 @@ function ffprobe(file) {
     'ffprobe',
     [
       '-v', 'error',
-      '-select_streams', 'v:0',
-      '-show_entries', 'stream=codec_name,width,height,nb_frames,r_frame_rate',
+      '-show_entries',
+      'stream=index,codec_type,codec_name,width,height,nb_frames,r_frame_rate,sample_rate,channels',
       '-show_entries', 'format=duration,size',
       '-of', 'json',
       file,
@@ -71,20 +71,44 @@ function ffprobe(file) {
   if (result.status !== 0) return null;
   try {
     const parsed = JSON.parse(result.stdout);
-    const stream = (parsed.streams || [])[0] || {};
+    const streams = parsed.streams || [];
     const format = parsed.format || {};
+    const videoStream = streams.find((stream) => stream.codec_type === 'video');
+    const audioStream = streams.find((stream) => stream.codec_type === 'audio');
     return {
-      codec: stream.codec_name,
-      width: stream.width,
-      height: stream.height,
-      frames: stream.nb_frames ? Number(stream.nb_frames) : null,
-      fps: stream.r_frame_rate,
+      video: videoStream
+        ? {
+            codec: videoStream.codec_name,
+            width: videoStream.width,
+            height: videoStream.height,
+            frames: videoStream.nb_frames ? Number(videoStream.nb_frames) : null,
+            fps: videoStream.r_frame_rate,
+          }
+        : null,
+      audio: audioStream
+        ? {
+            codec: audioStream.codec_name,
+            sampleRate: audioStream.sample_rate ? Number(audioStream.sample_rate) : null,
+            channels: audioStream.channels,
+          }
+        : null,
       duration: format.duration ? Number(format.duration) : null,
       bytes: format.size ? Number(format.size) : null,
     };
   } catch {
     return null;
   }
+}
+
+/** Keep a project's vendored copy of the timeline controller in step with engine/. */
+function syncTimeline(projectDir) {
+  const source = path.join(__dirname, 'timeline.js');
+  const vendored = path.join(projectDir, 'assets', 'vendor', 'timeline.js');
+  if (!fs.existsSync(source) || !fs.existsSync(vendored)) return;
+  const fresh = fs.readFileSync(source);
+  if (fresh.equals(fs.readFileSync(vendored))) return;
+  fs.writeFileSync(vendored, fresh);
+  process.stdout.write('pixelframes: synced assets/vendor/timeline.js from engine/timeline.js\n');
 }
 
 function main() {
@@ -145,6 +169,8 @@ function main() {
     args.push('-o', output);
   }
 
+  syncTimeline(dir);
+
   const command = [bin, mode, '.', ...args];
   process.stdout.write(`pixelframes: hyperframes ${mode} ${path.relative(process.cwd(), dir) || '.'}\n`);
 
@@ -166,13 +192,21 @@ function main() {
     process.stderr.write(`pixelframes: warning — ffprobe could not read ${file}\n`);
     return;
   }
+  const video = info.video
+    ? `${info.video.width}x${info.video.height} ${info.video.codec} ` +
+      `${info.video.frames ?? '?'} frames @ ${info.video.fps}`
+    : 'no video stream';
+  const audio = info.audio
+    ? `audio ${info.audio.codec} ${info.audio.sampleRate ?? '?'}Hz ${info.audio.channels ?? '?'}ch`
+    : 'NO AUDIO STREAM';
   process.stdout.write(
-    `pixelframes: verified ${path.relative(process.cwd(), file)} — ` +
-      `${info.width}x${info.height} ${info.codec} ` +
-      `${info.frames ?? '?'} frames @ ${info.fps} ` +
+    `pixelframes: verified ${path.relative(process.cwd(), file)} — ${video} | ${audio} ` +
       `(${info.duration ? info.duration.toFixed(2) : '?'}s, ` +
       `${info.bytes ? (info.bytes / 1048576).toFixed(2) : '?'} MB)\n`
   );
+  if (!info.audio) {
+    process.stderr.write('pixelframes: warning — the render has no audio stream\n');
+  }
 }
 
 try {

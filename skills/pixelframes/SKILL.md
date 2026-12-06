@@ -1,17 +1,19 @@
 ---
 name: pixelframes
-description: Generate deterministic pixel-art MP4 videos by drawing sprite sheets and backdrops with headless LibreSprite, then composing them in HyperFrames (HTML/CSS/GSAP). Use when asked to make pixel-art animation, sprite sheets, retro 8-bit scenes, RPG dialogue scenes, or any video that must be cheap, reproducible, and rendered without a diffusion model.
+description: Generate deterministic pixel-art MP4 videos by drawing sprite sheets and backdrops with headless LibreSprite, synthesizing 8-bit audio from pure math, and composing them in HyperFrames (HTML/CSS + a seekable timeline). Use when asked to make pixel-art animation, sprite sheets, chiptune sound effects, retro 8-bit scenes, RPG dialogue scenes, or any video that must be cheap, reproducible, and rendered without a diffusion model.
 ---
 
 # PixelFrames
 
-Pixel-art video in two deterministic stages:
+Pixel-art video in three deterministic stages:
 
 1. **LibreSprite draws the pixels** → PNG sprite sheets and backdrops.
-2. **HyperFrames renders the film** → HTML/CSS/GSAP composition → MP4.
+2. **`sfx_8bit.js` synthesizes the sound** → WAV stems from pure math.
+3. **HyperFrames renders the film** → HTML/CSS composition → MP4 with AAC audio.
 
 No diffusion model, no sampling, no token cost per frame. Same input, same
-bytes out.
+bytes out. The whole stack is GPL-3.0 with no proprietary dependencies: the
+animation driver is `engine/timeline.js`, shipped with the project.
 
 ## When to use this skill
 
@@ -33,6 +35,9 @@ sudo apt-get install -y ffmpeg xvfb
 
 `LIBRESPRITE_BIN` overrides the LibreSprite binary if it lives elsewhere.
 Without `DISPLAY`, the bridge automatically wraps LibreSprite in `xvfb-run -a`.
+
+Nothing else is needed: `sfx_8bit.js` and `engine/timeline.js` are dependency-free
+files in this repository, and the audio path never touches the network.
 
 ## Workflow
 
@@ -152,29 +157,44 @@ A composition is a single HTML file. The contract:
      data-width="1920" data-height="1080">
   <!-- each timed layer: data-start + data-duration (+ data-track-index for z-order) -->
 </div>
+<script src="assets/vendor/timeline.js"></script>
 <script>
+  const tl = PixelFrames.timeline({ duration: 10 });
+  tl.fromTo('#title', { y: 40, opacity: 0 }, { y: 0, opacity: 1 }, 0.4,
+            { duration: 0.6, ease: 'steps(8)' });
   window.__timelines = window.__timelines || {};
-  const tl = gsap.timeline({ paused: true });   // paused: the renderer seeks it
-  /* ...build the timeline... */
   window.__timelines['main'] = tl;
   tl.seek(0);
 </script>
 ```
 
+`assets/vendor/timeline.js` is a copy of `engine/timeline.js`; `engine/render.js`
+refreshes it before every render, so edit the `engine/` file, never the copy.
+
 Rules that matter:
 
-- **`paused: true`** — the renderer drives time by seeking, never by playing.
-  An auto-playing timeline desynchronises from the capture loop.
+- **The renderer seeks, it never plays.** HyperFrames calls
+  `timeline.seek(seconds)` once per captured frame. Every property must be a
+  pure function of `t` — no clocks, no `requestAnimationFrame`, no state carried
+  between seeks.
 - **Timeline id must match `data-composition-id`** (`'main'` here).
 - Every animated layer needs `data-start` and `data-duration`. Clips outside
   their window are hidden by the runtime.
 - `data-track-index` sets stacking order; higher wins.
-- GSAP is loaded from `assets/vendor/gsap.min.js` (bundled). Do not use a CDN:
-  renders must not touch the network.
-- Seekable properties only: `opacity`, `x`, `y`, `scale`, `scaleX`, `scaleY`,
-  `rotation`, `width`, `height`, `visibility`. A property that only exists
-  during playback (text mutation, canvas redraws, CSS animations) will not be
-  reproduced when the renderer seeks.
+- Seekable properties only: `x`, `y`, `scale`, `scaleX`, `scaleY`, `rotate`,
+  `opacity`, `width`, `height`, `visibility`. A property that only exists during
+  playback (text mutation, canvas redraws, CSS keyframes) will not be reproduced
+  when the renderer seeks.
+- Eases: `none`, `inOutCubic`, `outCubic`, and `steps(n)` — the last one is what
+  gives pixel art its hop. Unknown names throw at build time, which is better
+  than silently animating linearly.
+- Items never reach backwards: before an item's `at`, the element keeps its
+  authored CSS. That is how you set initial state — `#dialogue { opacity: 0 }`
+  plus a `fromTo` at 1.0, not a stack of overlapping tweens.
+
+`engine/timeline.js` also exposes GSAP-shaped `getChildren()` records and
+`globalTime()`. HyperFrames' lint uses those to inspect motion; without them the
+Motion and Layout gates cannot see what your timeline does.
 
 **Sprite playback — hard cuts, never tweens**
 
@@ -230,7 +250,99 @@ The sheet strip lives inside a clipping window of exactly one cell:
   texture only and mark it `data-layout-ignore`.
 - Keep all colours in a small palette (16–24 entries) declared once.
 
-### 7. Lint, then render
+### 7. Add sound
+
+Picture and sound share one source of truth: a `<script type="application/json"
+id="pixelframes-score">` block inside the composition. The page reads it to build
+the timeline; `bridges/sfx_8bit.js --from-html` reads the same block to place the
+audio events. Change a timing number once and both follow.
+
+```html
+<script type="application/json" id="pixelframes-score">
+{
+  "duration": 10,
+  "spriteFps": 8,
+  "walk": { "from": 120, "to": 1240, "start": 0.5, "end": 8.7, "hops": 40 },
+  "dialogue": {
+    "slideAt": 1.0,
+    "lines": [
+      { "at": 1.6, "step": 0.052, "text": "A WILD SLIME APPEARS!" },
+      { "at": 3.4, "step": 0.042, "text": "IT LOOKS 100% DETERMINISTIC." }
+    ]
+  },
+  "audio": {
+    "music": { "preset": "chiptune", "gain": 0.75, "bpm": 96, "start": 0 },
+    "sfx": { "gain": 0.55 }
+  }
+}
+</script>
+```
+
+Then generate two stems and mount them as timed media:
+
+```bash
+node bridges/sfx_8bit.js --from-html templates/my-scene/index.html \
+  --out templates/my-scene/assets --prefix scene
+```
+
+```html
+<audio id="music" src="assets/scene_music.wav"
+       data-start="0" data-duration="10" data-track-index="6" preload="auto"></audio>
+<audio id="sfx" src="assets/scene_sfx.wav"
+       data-start="0" data-duration="10" data-track-index="7" preload="auto"></audio>
+```
+
+HyperFrames reads each `<audio>`, trims it to `data-duration`, delays it by
+`data-start`, sums every track with ffmpeg `amix` and encodes AAC into the MP4.
+Two stems rather than one file keeps the mix inspectable and guarantees `amix`
+always has at least two inputs.
+
+**The sync rule.** A `steps(n)` ease moves the element when progress crosses
+`k/n`, i.e. at `start + k * (end - start) / n`. Put the hop sound at exactly
+those instants and the sound lands on the frame where the character moves:
+
+```js
+// composition
+tl.fromTo('#slime', { x: walk.from }, { x: walk.to }, walk.start,
+           { duration: walk.end - walk.start, ease: 'steps(' + walk.hops + ')' });
+// sfx_8bit.js does the same arithmetic for the boings
+for (let k = 1; k <= hops; k++) addVoice(sfx, boing, start + k * (end - start) / hops);
+```
+
+Same for text: glyph `i` of a line appears at `line.at + i * line.step`, so the
+blip goes there. Never hardcode a blip time by hand — derive it, or the two drift
+the moment someone edits a string.
+
+**Presets** (`node bridges/sfx_8bit.js --list`):
+
+| Preset | Voice | Use |
+| --- | --- | --- |
+| `blip` | square 1180→1620 Hz, 38 ms | one per revealed glyph |
+| `boing` | triangle 430→128 Hz + vibrato | hop / jump |
+| `squish` | seeded noise + low sweep | landing, impact |
+| `confirm` | square 660→1320 Hz, 110 ms | menu select |
+
+Any preset can be overridden field by field, or defined from scratch in JSON:
+
+```json
+{ "wave": "square", "freq": 880, "freqEnd": 440, "duty": 0.25,
+  "duration": 0.08, "attack": 0.002, "decay": 0.03, "gain": 0.5 }
+```
+
+`wave` is `square`, `triangle`, `sawtooth`, `sine` or `noise`; `vibrato` takes
+`{rate, depth}`; `seed` makes noise repeatable. A single voice renders with
+`--preset`/`--spec --out file.wav`.
+
+**Chiptune bed.** `"preset": "chiptune"` ignores the voice fields and renders a
+backing track: square bass on every beat, triangle arpeggio in eighths, noise hat
+on the off-beats, over an Am–F–C–G progression at `bpm`. Keep it under about
+0.3 peak so it sits behind the effects.
+
+**Levels.** The mixer scales both stems by one shared factor so the summed mix
+peaks at 0.89. Do not normalise stems separately — that destroys the balance
+between music and effects.
+
+### 8. Lint, then render
 
 ```bash
 node engine/render.js templates/my-scene --check          # lint + runtime + layout
@@ -246,27 +358,49 @@ Studio-ergonomics hints and are safe to ignore for a single-file scene.
 The wrapper runs `ffprobe` on the output and fails if the file is missing or
 unreadable, printing resolution, codec, frame count and duration.
 
-### 8. Verify the pixels, not just the file
+### 9. Verify the pixels and the waveform, not just the file
 
-A valid MP4 can still be a black rectangle. Pull a frame and look at it:
+A valid MP4 can still be a black rectangle with a silent track. `engine/render.js`
+runs `ffprobe` and prints both streams:
+
+```
+pixelframes: verified templates/demo-scene/output.mp4 — 1920x1080 h264 300 frames @ 30/1 | audio aac 48000Hz 2ch (10.00s, 4.57 MB)
+```
+
+Then look at the picture and listen to the sound:
 
 ```bash
 ffmpeg -v error -ss 4 -i templates/my-scene/output.mp4 -frames:v 1 -y /tmp/check.png
+ffmpeg -v error -i templates/my-scene/output.mp4 -map 0:a -ac 1 -f wav -y /tmp/check.wav
 ```
+
+To prove the audio actually lines up with the picture, cross-correlate the
+decoded track against the expected mix. The peak must sit at lag 0:
+
+```bash
+ffmpeg -v error -i templates/my-scene/output.mp4 -map 0:a -ac 1 -ar 44100 -f wav -y /tmp/a.wav
+# then compare /tmp/a.wav with scene_music.wav + scene_sfx.wav in Node
+```
+
+An onset detector that ignores the music bed works too: high-pass both the stem
+and the decoded track at ~1.4 kHz and compare the first transient times.
 
 ## Determinism checklist
 
 Before declaring a scene done:
 
-- [ ] No `Math.random()` — seeded LCG only
+- [ ] No `Math.random()` — seeded LCG only, in art scripts and in audio
 - [ ] No `Date.now()`, `performance.now()`, timers, or `requestAnimationFrame`
-- [ ] No network requests (fonts, GSAP, images all local)
-- [ ] Timeline is `paused: true` and registered as `window.__timelines['<id>']`
+- [ ] No network requests (fonts, timeline.js, images, audio all local)
+- [ ] Timeline registered as `window.__timelines['<id>']`, every property a pure
+      function of `t`
 - [ ] Sprite frames advance with `tl.set`, not tweens
 - [ ] Every timed layer has `data-start` + `data-duration`
+- [ ] Every `<audio>` has `data-start` + `data-duration` matching its WAV length
 - [ ] All pixel assets use integer scale + `image-rendering: pixelated`
 - [ ] `--check` reports 0 errors
 - [ ] Rendered frame inspected at 2–3 timestamps
+- [ ] `ffprobe` shows **both** a video stream and an audio stream
 
 ## Troubleshooting
 
@@ -281,16 +415,26 @@ Before declaring a scene done:
 | Everything looks soft | Non-integer scale or missing `image-rendering` | Scale by whole numbers, add `pixelated` |
 | `check` fails on `text_below_floor` | Text under 28px at 1080p | Enlarge it, or mark decorative text `data-layout-ignore` |
 | Render takes minutes | Software GL + heavy composition | Lower `--quality`, reduce layers, keep assets small |
+| `PixelFrames.timeline is not a function` | `assets/vendor/timeline.js` missing or stale | Copy `engine/timeline.js` over it, or re-run `engine/render.js` (it syncs automatically) |
+| `timeline.globalTime is not a function` | A `getChildren()` that returns plain objects | Child records need `globalTime`, `totalDuration`, `targets` and `vars` |
+| Render has no audio stream | No `<audio data-start data-duration>` inside the composition root | Move the element inside `[data-composition-id]`; elements in `<body>` are ignored |
+| Audio drifts from the picture | Blip/boing times hardcoded instead of derived from the score | Derive both from the same JSON block |
+| Audio is silent in the MP4 | WAV shorter than `data-duration`, or `src` unresolved | `ffprobe` the WAV, keep it exactly `duration` long, check the path |
+| Mix clips or one stem vanishes | Stems normalised separately | Scale both by one shared factor (the mixer already does this) |
 
 ## Reference implementation
 
 `templates/demo-scene/` is the canonical example: a 320×180 LibreSprite
 backdrop scaled 6×, a 32×32 4-frame slime sheet scaled 10×, an RPG dialogue box
-with a per-character typewriter, and a single CRT overlay. Copy it as the
-starting point for a new scene.
+with a per-character typewriter, a single CRT overlay, and two synthesized audio
+stems locked to the same score. Copy it as the starting point for a new scene.
 
 ```bash
 node bridges/libresprite_bridge.js --spec bridges/specs/slime.json
 node bridges/libresprite_bridge.js --spec bridges/specs/forest_bg.json
+node bridges/sfx_8bit.js --from-html templates/demo-scene/index.html \
+  --out templates/demo-scene/assets --prefix scene
 node engine/render.js templates/demo-scene
 ```
+
+Or all of it in one go: `npm run demo`.
