@@ -1,0 +1,21 @@
+# Installed toolchain (fetched by bridges/install-libresprite.sh)
+tools/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# HyperFrames render artifacts
+renders/
+.debug/
+*.hyperframes.lock
+
+# Build scratch space
+.tmp/
+*.log
+
+# HyperFrames check/snapshot artifacts
+.hyperframes/
+
+# Agent scratch space
+.openhands/

@@ -1,0 +1,20 @@
+{
+  "name": "pixelframes",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic pixel-art video engine for AI agents — LibreSprite draws the art, HyperFrames renders the film.",
+  "license": "GPL-3.0-or-later",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "sprite": "node bridges/libresprite_bridge.js",
+    "render": "node engine/render.js",
+    "check": "node engine/render.js --check",
+    "demo": "node bridges/libresprite_bridge.js --spec bridges/specs/slime.json && node bridges/libresprite_bridge.js --spec bridges/specs/forest_bg.json && node engine/render.js templates/demo-scene"
+  },
+  "dependencies": {
+    "hyperframes": "^0.10.15"
+  }
+}

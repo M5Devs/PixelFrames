@@ -1,0 +1,10 @@
+{
+  "name": "forest_bg",
+  "script": "../art/forest_bg.js",
+  "out": "../../templates/demo-scene/assets/forest_bg.png",
+  "meta": "../../templates/demo-scene/assets/forest_bg.json",
+  "frameWidth": 320,
+  "frameHeight": 180,
+  "frames": 1,
+  "layout": "horizontal"
+}

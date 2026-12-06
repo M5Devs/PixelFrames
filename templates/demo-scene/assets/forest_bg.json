@@ -1,0 +1,15 @@
+{
+  "name": "forest_bg",
+  "sheet": "templates/demo-scene/assets/forest_bg.png",
+  "sheetWidth": 320,
+  "sheetHeight": 180,
+  "frameWidth": 320,
+  "frameHeight": 180,
+  "frames": 1,
+  "columns": 1,
+  "rows": 1,
+  "layout": "horizontal",
+  "padding": 0,
+  "fps": 8,
+  "generator": "pixelframes-bridge/0.1.0 (libresprite)"
+}

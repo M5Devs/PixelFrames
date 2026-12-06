@@ -1,0 +1,11 @@
+{
+  "name": "slime",
+  "script": "../art/slime.js",
+  "out": "../../templates/demo-scene/assets/slime_sheet.png",
+  "meta": "../../templates/demo-scene/assets/slime_sheet.json",
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "frames": 4,
+  "layout": "horizontal",
+  "padding": 0
+}

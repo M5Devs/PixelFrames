@@ -1,0 +1,15 @@
+{
+  "name": "slime",
+  "sheet": "templates/demo-scene/assets/slime_sheet.png",
+  "sheetWidth": 128,
+  "sheetHeight": 32,
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "frames": 4,
+  "columns": 4,
+  "rows": 1,
+  "layout": "horizontal",
+  "padding": 0,
+  "fps": 8,
+  "generator": "pixelframes-bridge/0.1.0 (libresprite)"
+}

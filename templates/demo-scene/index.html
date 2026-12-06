@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>PixelFrames — Demo Scene 01</title>
+    <link rel="icon" href="data:," />
+    <script src="assets/vendor/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: 'Press Start 2P';
+        src: url('assets/fonts/press-start-2p.woff2') format('woff2');
+        font-display: block;
+      }
+
+      :root {
+        --ink: #f4e9c8;
+        --ink-dim: #b9a8d6;
+        --box: #120c22;
+        --frame: #f4e9c8;
+        --accent: #5be36b;
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: #000;
+      }
+
+      /* Everything that draws pixel art stays on whole-pixel multiples and
+         never gets smoothed: 6x backdrop, 8x sprite. */
+      .pixelated {
+        image-rendering: pixelated;
+        image-rendering: -moz-crisp-edges;
+        image-rendering: crisp-edges;
+      }
+
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: #0a0714;
+        font-family: 'Press Start 2P', monospace;
+        -webkit-font-smoothing: none;
+      }
+
+      .layer {
+        position: absolute;
+        inset: 0;
+      }
+
+      /* ---------------------------------------------------------- backdrop */
+
+      #bg {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 1920px;
+        height: 1080px;
+        transform-origin: 50% 100%;
+      }
+
+      /* ------------------------------------------------------------ slime */
+
+      #slime {
+        position: absolute;
+        left: 0;
+        top: 540px;
+        width: 320px;
+        height: 320px;
+        overflow: hidden;
+      }
+
+      #slime-sheet {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 1280px;
+        height: 320px;
+      }
+
+      /* ------------------------------------------------------------ CRT */
+
+      /* CRT pass: hard 2px scanlines, aperture-grille tint, tube vignette. */
+      #crt {
+        pointer-events: none;
+        background:
+          repeating-linear-gradient(
+            to bottom,
+            rgba(0, 0, 0, 0.32) 0px,
+            rgba(0, 0, 0, 0.32) 2px,
+            rgba(0, 0, 0, 0) 2px,
+            rgba(0, 0, 0, 0) 4px
+          ),
+          repeating-linear-gradient(
+            to right,
+            rgba(255, 40, 60, 0.04) 0px,
+            rgba(255, 40, 60, 0.04) 2px,
+            rgba(40, 255, 120, 0.04) 2px,
+            rgba(40, 255, 120, 0.04) 4px,
+            rgba(60, 90, 255, 0.04) 4px,
+            rgba(60, 90, 255, 0.04) 6px
+          ),
+          radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, 0.62) 100%);
+        box-shadow: inset 0 0 180px 40px rgba(20, 8, 40, 0.55);
+        mix-blend-mode: multiply;
+      }
+
+      /* ------------------------------------------------------------ HUD */
+
+      #hud {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        padding: 44px 56px;
+        color: var(--ink);
+        font-size: 28px;
+        letter-spacing: 2px;
+        text-shadow: 3px 3px 0 #1a1030;
+      }
+
+      #hud .brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      #hud .dot {
+        width: 16px;
+        height: 16px;
+        background: var(--accent);
+        box-shadow: 0 0 0 4px #1a1030;
+      }
+
+      #hud .meta {
+        text-align: right;
+        color: var(--ink-dim);
+        font-size: 20px;
+        line-height: 2;
+      }
+
+      /* ------------------------------------------------------ dialogue box */
+
+      #dialogue {
+        position: absolute;
+        left: 190px;
+        bottom: 48px;
+        width: 1540px;
+        padding: 34px 44px 36px;
+        background: var(--box);
+        border: 6px solid var(--frame);
+        box-shadow:
+          0 0 0 6px var(--box),
+          0 0 0 12px var(--frame),
+          0 18px 0 12px rgba(0, 0, 0, 0.35);
+        color: var(--ink);
+      }
+
+      #speaker {
+        position: absolute;
+        top: -44px;
+        left: 44px;
+        padding: 10px 18px;
+        background: var(--box);
+        border: 6px solid var(--frame);
+        font-size: 28px;
+        letter-spacing: 2px;
+        color: var(--accent);
+        box-shadow: 0 0 0 6px var(--box);
+      }
+
+      #dialogue p {
+        font-size: 28px;
+        line-height: 1.9;
+        min-height: 54px;
+        text-shadow: 2px 2px 0 #000;
+      }
+
+      .char {
+        opacity: 0;
+      }
+
+      #next {
+        position: absolute;
+        right: 40px;
+        bottom: 26px;
+        width: 0;
+        height: 0;
+        border-left: 14px solid transparent;
+        border-right: 14px solid transparent;
+        border-top: 16px solid var(--accent);
+      }
+
+      /* ----------------------------------------------------------- fade */
+
+      #fade {
+        background: #000;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="10"
+      data-width="1920"
+      data-height="1080"
+    >
+      <img
+        id="bg"
+        class="layer clip pixelated"
+        src="assets/forest_bg.png"
+        alt=""
+        data-start="0"
+        data-duration="10"
+        data-track-index="0"
+        data-layout-allow-occlusion
+      />
+
+      <div id="slime" class="clip" data-start="0" data-duration="10" data-track-index="1">
+        <img
+          id="slime-sheet"
+          class="pixelated"
+          src="assets/slime_sheet.png"
+          alt=""
+          data-layout-allow-overflow
+        />
+      </div>
+
+      <div
+        id="crt"
+        class="layer clip"
+        data-start="0"
+        data-duration="10"
+        data-track-index="2"
+        data-layout-allow-occlusion
+      ></div>
+
+      <div id="hud" class="layer clip" data-start="0.5" data-duration="9.5" data-track-index="3">
+        <div class="brand"><span class="dot"></span><span>PIXELFRAMES</span></div>
+        <div class="meta" data-layout-ignore>SCENE 01<br />1920 × 1080 · 30FPS</div>
+      </div>
+
+      <div id="dialogue" class="clip" data-start="1" data-duration="8.4" data-track-index="4">
+        <div id="speaker" data-layout-allow-overflow>SLIME</div>
+        <p id="line-1"></p>
+        <p id="line-2"></p>
+        <div id="next"></div>
+      </div>
+
+      <div
+        id="fade"
+        class="layer clip"
+        data-start="0"
+        data-duration="10"
+        data-track-index="5"
+        data-layout-allow-occlusion
+      ></div>
+    </div>
+
+    <script>
+      const DURATION = 10;
+      const SPRITE_FPS = 8;
+      const CELL = 320;
+      const FRAMES = 4;
+
+      // Typewriter text, split into spans so every character is a timed GSAP
+      // set (seekable and deterministic — no textContent mutation mid-render).
+      const LINES = [
+        { id: 'line-1', text: 'A WILD SLIME APPEARS!', at: 1.6, step: 0.052 },
+        { id: 'line-2', text: 'IT LOOKS 100% DETERMINISTIC.', at: 3.4, step: 0.042 },
+      ];
+
+      const chars = [];
+      for (const line of LINES) {
+        const el = document.getElementById(line.id);
+        for (const ch of line.text) {
+          const span = document.createElement('span');
+          span.className = 'char';
+          span.textContent = ch === ' ' ? '\u00a0' : ch;
+          el.appendChild(span);
+          chars.push(span);
+        }
+      }
+
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // --- sprite sheet playback: 4 cells, 8 fps, hard cuts -----------------
+      const stepTime = 1 / SPRITE_FPS;
+      const totalSteps = Math.ceil(DURATION / stepTime);
+      for (let i = 0; i < totalSteps; i++) {
+        tl.set('#slime-sheet', { x: -(i % FRAMES) * CELL }, i * stepTime);
+      }
+
+      // --- slime hops across the meadow in discrete jumps -------------------
+      tl.fromTo(
+        '#slime',
+        { x: 120 },
+        { x: 1240, duration: 8.2, ease: 'steps(40)' },
+        0.5
+      );
+
+      // --- slow push-in on the backdrop ------------------------------------
+      tl.fromTo('#bg', { scale: 1.06 }, { scale: 1, duration: 10, ease: 'none' }, 0);
+
+      // --- HUD --------------------------------------------------------------
+      tl.fromTo('#hud', { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'none' }, 0.6);
+
+      // --- dialogue box slides up ------------------------------------------
+      tl.fromTo(
+        '#dialogue',
+        { y: 240, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.45, ease: 'steps(8)' },
+        1
+      );
+
+      // --- typewriter -------------------------------------------------------
+      let index = 0;
+      for (const line of LINES) {
+        for (let i = 0; i < line.text.length; i++) {
+          tl.set(chars[index], { opacity: 1 }, line.at + i * line.step);
+          index++;
+        }
+      }
+
+      // --- blinking "continue" arrow ---------------------------------------
+      tl.fromTo(
+        '#next',
+        { opacity: 0 },
+        { opacity: 1, duration: 0.01, repeat: 9, yoyo: true, ease: 'none' },
+        5.4
+      );
+
+      // --- CRT flicker ------------------------------------------------------
+      tl.to('#crt', { opacity: 0.88, duration: 0.05, repeat: 5, yoyo: true, ease: 'none' }, 2.4);
+
+      // --- fade in / out ----------------------------------------------------
+      tl.fromTo('#fade', { opacity: 1 }, { opacity: 0, duration: 0.5, ease: 'none' }, 0);
+      tl.to('#fade', { opacity: 1, duration: 0.7, ease: 'none' }, DURATION - 0.7);
+
+      window.__timelines['main'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
