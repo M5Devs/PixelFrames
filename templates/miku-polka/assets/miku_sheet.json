@@ -1,0 +1,15 @@
+{
+  "name": "miku",
+  "sheet": "templates/miku-polka/assets/miku_sheet.png",
+  "sheetWidth": 384,
+  "sheetHeight": 64,
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "frames": 6,
+  "columns": 6,
+  "rows": 1,
+  "layout": "horizontal",
+  "padding": 0,
+  "fps": 8,
+  "generator": "pixelframes-bridge/0.1.0 (libresprite)"
+}

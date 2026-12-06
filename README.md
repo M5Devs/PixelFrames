@@ -63,6 +63,17 @@ Lint a composition before rendering:
 node engine/render.js templates/demo-scene --check
 ```
 
+### Beat-synced showcase
+
+`templates/miku-polka/` dances to a real track. It needs `yt-dlp` and network
+access for the download step only — once `beats.json` exists the render is
+offline and deterministic.
+
+```bash
+pip install -U yt-dlp
+npm run miku      # download → trim → detect tempo → draw art → render
+```
+
 ## Repository layout
 
 | Path | Purpose |
@@ -72,9 +83,11 @@ node engine/render.js templates/demo-scene --check
 | `bridges/specs/*.json` | Frame size, frame count, grid layout, output paths |
 | `bridges/install-libresprite.sh` | Downloads and extracts the LibreSprite AppImage |
 | `bridges/sfx_8bit.js` | Pure-math 8-bit synthesizer: presets, chiptune bed, stem mixing |
+| `bridges/audio_sync.js` | Downloads/trims a real track, detects its tempo, writes `beats.json` |
 | `engine/render.js` | HyperFrames render wrapper + ffprobe verification |
 | `engine/timeline.js` | Seekable animation controller registered as `window.__timelines[id]` |
 | `templates/demo-scene/` | Working 1080p scene: backdrop, slime, dialogue box, CRT pass, audio |
+| `templates/miku-polka/` | Beat-synced showcase: chibi Miku dancing to Ievan Polkka |
 | `skills/pixelframes/SKILL.md` | Operating manual for coding agents |
 
 ## How the bridge works
@@ -141,6 +154,7 @@ HTML side dumb — no per-frame motion math, just a hard cut every `1/fps`.
 - Node.js ≥ 22.19 (HyperFrames requirement)
 - `ffmpeg` / `ffprobe`
 - `xvfb` for headless LibreSprite (`xvfb-run -a`)
+- `yt-dlp` only for the beat-synced showcase (`pip install -U yt-dlp`)
 - Linux x86_64 for the vendored LibreSprite AppImage (macOS and Windows can
   point `LIBRESPRITE_BIN` at a native build)
 
@@ -162,6 +176,56 @@ Am–F–C–G) and `scene_sfx.wav` (one blip per revealed glyph, one boing per 
 which the composition mounts as `<audio data-start="0" data-duration="10">`.
 HyperFrames trims each to its slot, delays it, sums the tracks and encodes AAC.
 Picture and sound are derived from the same score block, so they cannot drift.
+
+## Beat-synced music videos
+
+`bridges/audio_sync.js` turns any track into a beat grid the composition can
+cut against. It uses `yt-dlp` + `ffmpeg` and no paid service:
+
+```bash
+node bridges/audio_sync.js \
+  --audio "https://soundcloud.com/cfm_miku/ievan-polkka?si=..." \
+  --out templates/miku-polka/assets --name miku_song --duration 14
+```
+
+What it does, in order:
+
+1. **Download** — `yt-dlp -f bestaudio` into `.cache/audio/` (git-ignored),
+   keyed by a hash of the URL so repeat runs are free.
+2. **Pick a segment** — if `--start` is omitted it scores every 2-second window
+   and keeps the densest one, so the clip lands on the groove rather than an
+   intro. `--start 16.7` overrides it.
+3. **Trim without re-encoding** — `ffmpeg -ss … -t … -c copy`, so the audio is
+   bit-identical to the source.
+4. **Detect the tempo** — energy envelope → positive difference → comb filter
+   over 70–190 BPM, scoring each candidate by the mean onset strength on its
+   grid. The winning grid is emitted as beat times.
+
+Outputs, next to the trimmed audio:
+
+| File | Contents |
+| --- | --- |
+| `miku_song.m4a` | the trimmed segment |
+| `beats.json` | `bpm`, `beatTimes[]`, `confidence`, `contrast`, `source` |
+| `beats.js` | the same JSON on `window.PIXELFRAMES_BEATS`, for the composition |
+
+`contrast` is the beat-grid mean divided by the all-frames mean onset. Values
+above ~3 mean the grid is landing on real transients rather than noise; the
+Polka segment scores 5.86× at 119 BPM.
+
+The composition then never hard-codes time. Every cut is derived from
+`beatTimes`:
+
+```js
+beatTimes.forEach(function (t, i) {
+  tl.set('#miku-sheet', { x: -(i % 6) * CELL }, t);  // pose cut
+  tl.set('#miku', { y: -BOUNCE }, t);                 // hop
+  tl.set('#miku', { y: 0 }, t + 0.12);                // land
+  tl.fromTo(flash, { opacity: 0.8 }, { opacity: 0 }, t, { duration: 0.34 });
+});
+```
+
+Swap the track, re-run `audio_sync.js`, and the same scene re-times itself.
 
 ## Licence
 

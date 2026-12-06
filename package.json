@@ -15,7 +15,8 @@
     "render": "node engine/render.js",
     "check": "node engine/render.js --check",
     "demo": "node bridges/libresprite_bridge.js --spec bridges/specs/slime.json && node bridges/libresprite_bridge.js --spec bridges/specs/forest_bg.json && node bridges/sfx_8bit.js --from-html templates/demo-scene/index.html --out templates/demo-scene/assets --prefix scene && node engine/render.js templates/demo-scene",
-    "verify": "node engine/render.js templates/demo-scene --check"
+    "verify": "node engine/render.js templates/demo-scene --check",
+    "miku": "node bridges/audio_sync.js --audio \"https://soundcloud.com/cfm_miku/ievan-polkka?si=960ef1a4f2344023ac62bde9a5f48300&utm_source=clipboard&utm_medium=text&utm_campaign=social_sharing\" --out templates/miku-polka/assets --name miku_song --duration 14 && node bridges/libresprite_bridge.js --spec bridges/specs/miku.json && node bridges/libresprite_bridge.js --spec bridges/specs/stage_bg.json && node engine/render.js templates/miku-polka"
   },
   "dependencies": {
     "hyperframes": "^0.10.15"

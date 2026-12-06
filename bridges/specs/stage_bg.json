@@ -1,0 +1,11 @@
+{
+  "name": "stage_bg",
+  "script": "../art/stage_bg.js",
+  "out": "../../templates/miku-polka/assets/stage_bg.png",
+  "meta": "../../templates/miku-polka/assets/stage_bg.json",
+  "frameWidth": 320,
+  "frameHeight": 180,
+  "frames": 1,
+  "layout": "horizontal",
+  "padding": 0
+}

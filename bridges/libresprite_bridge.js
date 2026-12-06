@@ -94,6 +94,7 @@ Options:
   --libresprite <path>   LibreSprite binary/AppRun (default: auto-detect)
   --keep                 keep the generated script + blank canvas
   --json                 print a machine-readable result
+  --preview <frames>     print frames as a character grid (e.g. 0,1 or all)
   --quiet                only print errors
   -h, --help             this message
 
@@ -422,6 +423,7 @@ function run(opts) {
       .slice(-12)
       .join('\n');
     if (!opts.keep) fs.rmSync(workDir, { recursive: true, force: true });
+  meta.outPath = cfg.outPath;
     die(
       `LibreSprite did not export the sheet (exit ${result.status}).\n${details}\n` +
         (opts.keep ? `generated script kept in ${workDir}` : 're-run with --keep to inspect the generated script')
@@ -458,6 +460,7 @@ function run(opts) {
   }
 
   if (!opts.keep) fs.rmSync(workDir, { recursive: true, force: true });
+  meta.outPath = cfg.outPath;
 
   if (opts.json) {
     process.stdout.write(JSON.stringify({ ok: true, ...meta }, null, 2) + '\n');
@@ -470,6 +473,90 @@ function run(opts) {
   return meta;
 }
 
+// ------------------------------------------------------------ ascii preview
+
+const PREVIEW_LEGEND = [
+  '  #  outline / near-black      c  cyan-teal (hair, tie)',
+  '  g  green (leek, stage)       s  skin',
+  '  r  red / pink                W  white or highlight',
+  '  +  light grey                -  mid grey',
+  '  .  any other colour',
+].join('\n');
+
+/** Map one RGBA pixel to a character that describes it at a glance. */
+function previewChar(r, g, b, a) {
+  if (a < 32) return ' ';
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  const sat = max === 0 ? 0 : (max - min) / max;
+
+  if (lum < 62) return '#';
+  if (sat < 0.16) {
+    if (lum > 232) return 'W';
+    if (lum > 140) return '+';
+    return '-';
+  }
+
+  let hue;
+  if (max === r) hue = ((g - b) / (max - min)) * 60;
+  else if (max === g) hue = ((b - r) / (max - min)) * 60 + 120;
+  else hue = ((r - g) / (max - min)) * 60 + 240;
+  if (hue < 0) hue += 360;
+
+  if (hue >= 150 && hue <= 205) return 'c';
+  if (hue > 70 && hue < 150) return 'g';
+  if (hue >= 300 || hue < 20) return 'r';
+  if (hue >= 20 && hue < 50 && lum > 150) return 's';
+  if (lum > 226) return 'W';
+  return '.';
+}
+
+/**
+ * Print frames of an exported sheet as a character grid.
+ *
+ * The sheet is decoded back from disk with ffmpeg, so what you see is what
+ * LibreSprite actually wrote — not a replay of the draw calls.
+ */
+function previewSheet(file, meta, frameList) {
+  const raw = spawnSync(
+    'ffmpeg',
+    ['-v', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'],
+    { maxBuffer: 256 * 1024 * 1024 }
+  );
+  if (raw.status !== 0) {
+    die(`preview: ffmpeg could not decode ${file}: ${(raw.stderr || '').toString().trim()}`);
+  }
+  const buffer = raw.stdout;
+  const sheetW = meta.sheetWidth;
+  const sheetH = meta.sheetHeight;
+  if (buffer.length < sheetW * sheetH * 4) die('preview: short read from ffmpeg');
+
+  const at = (x, y) => {
+    const i = (y * sheetW + x) * 4;
+    return [buffer[i], buffer[i + 1], buffer[i + 2], buffer[i + 3]];
+  };
+
+  const frames = frameList.length ? frameList : [0];
+  for (const f of frames) {
+    if (f < 0 || f >= meta.frames) die(`preview: frame ${f} out of range (0..${meta.frames - 1})`);
+    const ox = (f % meta.columns) * (meta.frameWidth + meta.padding);
+    const oy = Math.floor(f / meta.columns) * (meta.frameHeight + meta.padding);
+
+    process.stdout.write(`\nframe ${f}  (${meta.frameWidth}x${meta.frameHeight})\n`);
+    process.stdout.write('    ' + '0123456789'.repeat(Math.ceil(meta.frameWidth / 10)).slice(0, meta.frameWidth) + '\n');
+    for (let y = 0; y < meta.frameHeight; y++) {
+      let line = '';
+      for (let x = 0; x < meta.frameWidth; x++) {
+        const [r, g, b, a] = at(ox + x, oy + y);
+        line += previewChar(r, g, b, a);
+      }
+      process.stdout.write(String(y).padStart(3, ' ') + ' ' + line.replace(/\s+$/, '') + '\n');
+    }
+  }
+  process.stdout.write('\n' + PREVIEW_LEGEND + '\n');
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help || opts.h || opts._[0] === 'help') {
@@ -480,7 +567,17 @@ function main() {
     process.stdout.write(VERSION + '\n');
     return;
   }
-  run(opts);
+  const meta = run(opts);
+  if (opts.preview !== undefined) {
+    const list =
+      opts.preview === true || opts.preview === 'all'
+        ? Array.from({ length: meta.frames }, (_, i) => i)
+        : String(opts.preview)
+            .split(',')
+            .map((value) => Number(value.trim()))
+            .filter((value) => Number.isInteger(value));
+    previewSheet(meta.outPath, meta, list);
+  }
 }
 
 if (require.main === module) {

@@ -1,0 +1,14 @@
+{
+  "source": "https://soundcloud.com/cfm_miku/ievan-polkka?si=960ef1a4f2344023ac62bde9a5f48300&utm_source=clipboard&utm_medium=text&utm_campaign=social_sharing",
+  "sourceDuration": 147.7486,
+  "sourceCodec": "aac",
+  "cutStart": 16.7,
+  "cutDuration": 14.02,
+  "selection": {
+    "start": 16.7,
+    "score": 0.5344000560896737,
+    "reason": "highest sustained energy with an immediate start"
+  },
+  "sha256": "913761c16e926d88d76588108fb76fdc2d74bfd58d7bb6e1390c0d99a2fbca5d",
+  "beats": "assets/beats.json"
+}

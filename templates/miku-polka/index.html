@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>PixelFrames — Hatsune Miku · Ievan Polkka</title>
+    <link rel="icon" href="data:," />
+    <script src="assets/vendor/timeline.js"></script>
+    <!-- Beat grid written by bridges/audio_sync.js: window.PIXELFRAMES_BEATS -->
+    <script src="assets/beats.js"></script>
+    <style>
+      @font-face {
+        font-family: 'Press Start 2P';
+        src: url('assets/fonts/press-start-2p.woff2') format('woff2');
+        font-display: block;
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: #000;
+      }
+
+      .pixelated {
+        image-rendering: pixelated;
+        image-rendering: -moz-crisp-edges;
+        image-rendering: crisp-edges;
+      }
+
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: #0b1026;
+      }
+
+      .layer {
+        position: absolute;
+        inset: 0;
+      }
+
+      /* 320x180 backdrop at exactly 6x — integer scale, no resampling blur */
+      #bg {
+        position: absolute;
+        left: -160px;
+        top: -180px;
+        width: 2240px;
+        height: 1260px;
+      }
+
+      /* One 64x64 cell of the 6-cell strip, scaled 8x. The window clips the
+         strip so only the current pose shows. */
+      #miku {
+        position: absolute;
+        left: 640px;
+        top: 370px;
+        width: 640px;
+        height: 640px;
+        overflow: hidden;
+        will-change: transform;
+      }
+
+      #miku-sheet {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 3840px;
+        height: 640px;
+        image-rendering: pixelated;
+      }
+
+      /* contact shadow so she is planted on the stage, not floating */
+      #shadow {
+        position: absolute;
+        left: 740px;
+        top: 962px;
+        width: 440px;
+        height: 84px;
+        border-radius: 50%;
+        background: radial-gradient(
+          ellipse at center,
+          rgba(4, 6, 18, 0.72) 0%,
+          rgba(4, 6, 18, 0.34) 46%,
+          rgba(4, 6, 18, 0) 72%
+        );
+      }
+
+      /* stage light pools that strobe on the beat */
+      .flash {
+        position: absolute;
+        top: 0;
+        width: 1100px;
+        height: 1080px;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      #flash-l {
+        left: -180px;
+        background: radial-gradient(
+          ellipse 46% 62% at 50% 74%,
+          rgba(103, 232, 249, 0.85) 0%,
+          rgba(56, 189, 248, 0.16) 46%,
+          rgba(11, 16, 38, 0) 72%
+        );
+      }
+
+      #flash-r {
+        right: -180px;
+        background: radial-gradient(
+          ellipse 46% 62% at 50% 74%,
+          rgba(244, 114, 182, 0.8) 0%,
+          rgba(219, 39, 119, 0.15) 46%,
+          rgba(11, 16, 38, 0) 72%
+        );
+      }
+
+      /* ring under her feet, pulsing with the kick */
+      #pulse {
+        position: absolute;
+        left: 610px;
+        top: 918px;
+        width: 700px;
+        height: 160px;
+        border-radius: 50%;
+        background: radial-gradient(
+          ellipse at center,
+          rgba(103, 232, 249, 0.5) 0%,
+          rgba(57, 197, 187, 0.22) 42%,
+          rgba(11, 16, 38, 0) 70%
+        );
+        opacity: 0;
+      }
+
+      .note {
+        position: absolute;
+        font-family: 'Press Start 2P', monospace;
+        font-size: 68px;
+        line-height: 1;
+        opacity: 0;
+        text-shadow:
+          0 0 10px rgba(103, 232, 249, 0.9),
+          0 0 28px rgba(103, 232, 249, 0.5);
+      }
+
+      .note.cyan {
+        color: #a5f3fc;
+      }
+
+      .note.pink {
+        color: #fbcfe8;
+        text-shadow:
+          0 0 10px rgba(249, 168, 212, 0.9),
+          0 0 28px rgba(249, 168, 212, 0.5);
+      }
+
+      /* faint CRT scanlines: sells the retro screen without hiding the art */
+      #scanlines {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: repeating-linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0.16) 0px,
+          rgba(0, 0, 0, 0.16) 2px,
+          rgba(0, 0, 0, 0) 2px,
+          rgba(0, 0, 0, 0) 4px
+        );
+        mix-blend-mode: multiply;
+        opacity: 0.55;
+      }
+
+      #vignette {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(
+          ellipse 78% 78% at 50% 52%,
+          rgba(0, 0, 0, 0) 55%,
+          rgba(0, 0, 0, 0.45) 100%
+        );
+      }
+
+      /* Only the closing credit — no promo text over the dance. */
+      #credit {
+        position: absolute;
+        right: 48px;
+        bottom: 40px;
+        font-family: 'Press Start 2P', monospace;
+        font-size: 28px;
+        letter-spacing: 1px;
+        color: #a5f3fc;
+        opacity: 0;
+        text-shadow: 0 0 12px rgba(34, 211, 238, 0.6);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="miku"
+      data-start="0"
+      data-duration="14"
+      data-width="1920"
+      data-height="1080"
+    >
+      <img
+        id="bg"
+        class="layer pixelated"
+        src="assets/stage_bg.png"
+        alt=""
+        data-start="0"
+        data-duration="14"
+        data-track-index="0"
+        data-layout-allow-occlusion
+      />
+
+      <div
+        id="pulse"
+        class="layer clip"
+        data-start="0"
+        data-duration="14"
+        data-track-index="1"
+        data-layout-allow-occlusion
+      ></div>
+
+      <!-- The window is plain CSS: only the <img> is a timeline element, so
+           the sheet strip stays a single top-level row in the timeline. -->
+      <div
+        id="shadow"
+        class="layer clip"
+        data-start="0"
+        data-duration="14"
+        data-track-index="2"
+        data-layout-allow-occlusion
+      ></div>
+
+      <div id="miku">
+        <img
+          id="miku-sheet"
+          class="pixelated clip"
+          src="assets/miku_sheet.png"
+          alt=""
+          data-start="0"
+          data-duration="14"
+          data-track-index="3"
+          data-layout-allow-overflow
+        />
+      </div>
+
+      <div id="flash-l" class="flash clip" data-start="0" data-duration="14" data-track-index="3"></div>
+      <div id="flash-r" class="flash clip" data-start="0" data-duration="14" data-track-index="4"></div>
+
+      <div id="notes" class="layer clip" data-start="0" data-duration="14" data-track-index="5"></div>
+
+      <div
+        id="scanlines"
+        class="layer clip"
+        data-start="0"
+        data-duration="14"
+        data-track-index="6"
+        data-layout-allow-occlusion
+      ></div>
+      <div
+        id="vignette"
+        class="layer clip"
+        data-start="0"
+        data-duration="14"
+        data-track-index="7"
+        data-layout-allow-occlusion
+      ></div>
+
+      <div id="credit" class="clip" data-start="12.5" data-duration="1.5" data-track-index="8">
+        PixelFrames · $0 GPU
+      </div>
+
+      <!-- The track, cut (not re-encoded) by bridges/audio_sync.js. HyperFrames
+           trims it to data-duration and muxes it as AAC. -->
+      <audio
+        id="song"
+        src="assets/miku_song.m4a"
+        data-start="0"
+        data-duration="14"
+        data-track-index="9"
+        preload="auto"
+      ></audio>
+    </div>
+
+    <script>
+      (function () {
+        var BEATS = window.PIXELFRAMES_BEATS;
+        var DURATION = 14;
+        var CELL = 640; // 64px sprite at 10x
+        var FRAMES = 6;
+        var BOUNCE = 52;
+        var NOTE_LIFE = 1.5;
+
+        var beatTimes = (BEATS && BEATS.beatTimes) || [];
+        var tl = PixelFrames.timeline({ duration: DURATION });
+
+        // --- floating notes -------------------------------------------------
+        // One note every other beat, alternating side and colour.
+        var noteHost = document.getElementById('notes');
+        var notes = [];
+        for (var i = 0; i < beatTimes.length; i += 2) {
+          var el = document.createElement('div');
+          var right = (i / 2) % 2 === 1;
+          el.className = 'note ' + (right ? 'pink' : 'cyan');
+          el.textContent = right ? '♫' : '♪';
+          el.style.left = (right ? 1230 + ((i * 37) % 190) : 520 + ((i * 53) % 190)) + 'px';
+          el.style.top = '820px';
+          el.setAttribute('data-start', String(beatTimes[i]));
+          el.setAttribute('data-duration', String(NOTE_LIFE));
+          el.setAttribute('data-track-index', '5');
+          noteHost.appendChild(el);
+          notes.push({ el: el, at: beatTimes[i], drift: right ? 70 : -70 });
+        }
+
+        // --- the dance ------------------------------------------------------
+        for (var b = 0; b < beatTimes.length; b++) {
+          var t = beatTimes[b];
+
+          // hard cut to the next pose — never a tween, it would show two cells
+          tl.set('#miku-sheet', { x: -(b % FRAMES) * CELL }, t);
+
+          // hop: snap up on the beat, settle a frame later
+          tl.set('#miku', { y: -BOUNCE }, t);
+          tl.set('#miku', { y: 0 }, t + 0.12);
+
+          // alternating stage lights
+          var flash = b % 2 === 0 ? '#flash-l' : '#flash-r';
+          tl.fromTo(flash, { opacity: 0.8 }, { opacity: 0 }, t, {
+            duration: 0.34,
+            ease: 'outCubic',
+          });
+
+          // floor ring pulse
+          tl.fromTo('#pulse', { opacity: 0.7 }, { opacity: 0 }, t, {
+            duration: 0.3,
+            ease: 'outCubic',
+          });
+        }
+
+        // --- floating notes -------------------------------------------------
+        for (var n = 0; n < notes.length; n++) {
+          var note = notes[n];
+          tl.fromTo(note.el, { y: 0, opacity: 1 }, { y: -300, opacity: 0 }, note.at, {
+            duration: NOTE_LIFE,
+            ease: 'outCubic',
+          });
+          tl.fromTo(note.el, { x: 0 }, { x: note.drift }, note.at, {
+            duration: NOTE_LIFE,
+            ease: 'none',
+          });
+        }
+
+        // --- closing credit -------------------------------------------------
+        tl.fromTo('#credit', { opacity: 0 }, { opacity: 0.85 }, 12.5, {
+          duration: 0.5,
+          ease: 'none',
+        });
+
+        window.__timelines = window.__timelines || {};
+        window.__timelines['miku'] = tl;
+        tl.seek(0);
+      })();
+    </script>
+  </body>
+</html>

@@ -136,8 +136,32 @@ LibreSprite script for debugging.
 
 ### 4. Look at the sheet before composing
 
-Never trust a sheet you have not seen. Upscale it 8× with nearest-neighbour and
-open the image:
+Never trust a sheet you have not seen. Two ways to look at it.
+
+**Character grid** — no image viewer needed, works in a terminal, and it reads
+back the PNG that LibreSprite actually wrote (not a replay of your draw calls):
+
+```bash
+node bridges/libresprite_bridge.js --spec bridges/specs/coin.json --preview 0,1
+```
+
+```
+frame 0  (32x32)
+    01234567890123456789012345678901
+ 17          ##############
+ 18       ###gggggggggggggg###
+ 19     ##gggggWWWgggggggggggg##
+...
+  #  outline / near-black      c  cyan-teal (hair, tie)
+  g  green (leek, stage)       s  skin
+```
+
+`--preview all` prints every frame. Each cell is one character, coloured by
+luminance and hue, so you can check silhouette, symmetry and which cells are
+empty at a glance.
+
+**Real pixels** — for colour and shading, upscale 8× nearest-neighbour and open
+the image:
 
 ```bash
 ffmpeg -v error -i out/coin_sheet.png -vf "scale=iw*8:ih*8:flags=neighbor" -y /tmp/preview.png
@@ -342,6 +366,54 @@ on the off-beats, over an Am–F–C–G progression at `bpm`. Keep it under abo
 peaks at 0.89. Do not normalise stems separately — that destroys the balance
 between music and effects.
 
+### 7b. Cut to music instead of a stopwatch
+
+When the scene has a real track, never hand-write beat times. Derive them:
+
+```bash
+node bridges/audio_sync.js --audio "<url-or-path>" \
+  --out templates/my-scene/assets --name track --duration 14
+```
+
+It downloads with `yt-dlp`, trims with a stream copy, runs a comb-filter tempo
+detector and writes `beats.json` + `beats.js` (`window.PIXELFRAMES_BEATS`).
+
+Read the reported `bpm` and `contrast` before trusting the grid:
+
+| Signal | Meaning |
+| --- | --- |
+| `contrast` ≥ 3 | beats land on real transients, not noise |
+| `contrast` < 2 | weak grid — try `--start` on a denser section |
+| `beatTimes[0]` | first onset; everything is relative to the segment start |
+
+Then drive every cut from the array, so re-running the bridge re-times the whole
+scene:
+
+```js
+var beats = window.PIXELFRAMES_BEATS.beatTimes;
+
+for (var i = 0; i < beats.length; i++) {
+  var t = beats[i];
+  tl.set('#sprite-sheet', { x: -(i % FRAMES) * CELL }, t);  // pose cut
+  tl.set('#sprite', { y: -BOUNCE }, t);                     // hop on the beat
+  tl.set('#sprite', { y: 0 }, t + 0.12);                    // land
+  tl.fromTo('#flash', { opacity: 0.8 }, { opacity: 0 }, t, { duration: 0.34 });
+}
+```
+
+Rules that keep it looking hand-animated:
+
+- **Pose changes are `set`, never a tween.** A tween shows two cells blended
+  together and the pixel art turns to mush.
+- **Land before the next beat.** At 119 BPM a beat is 504 ms; keep the hop under
+  150 ms or it reads as a float.
+- **Sub-beat motion is fine.** Polka drives eighth notes: use `beat + period/2`
+  for secondary motion (tail sway, note spawns) and the grid stays on transients.
+- **Alternate the accents.** Left/right spotlight, cyan/pink notes — a single
+  repeated flash reads as a strobe, not a beat.
+- **Integer pixels only.** Bounce by whole pixels; fractional offsets blur the
+  sprite even with `image-rendering: pixelated`.
+
 ### 8. Lint, then render
 
 ```bash
@@ -398,6 +470,9 @@ Before declaring a scene done:
 - [ ] Every timed layer has `data-start` + `data-duration`
 - [ ] Every `<audio>` has `data-start` + `data-duration` matching its WAV length
 - [ ] All pixel assets use integer scale + `image-rendering: pixelated`
+- [ ] Beat-driven scenes read `beatTimes` from `beats.js`, not literals
+- [ ] Downloaded audio is committed (or fetched by `npm run <scene>`), so the
+      render itself never touches the network
 - [ ] `--check` reports 0 errors
 - [ ] Rendered frame inspected at 2–3 timestamps
 - [ ] `ffprobe` shows **both** a video stream and an audio stream
