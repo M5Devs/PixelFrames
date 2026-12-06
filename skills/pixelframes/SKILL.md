@@ -168,7 +168,27 @@ ffmpeg -v error -i out/coin_sheet.png -vf "scale=iw*8:ih*8:flags=neighbor" -y /t
 ```
 
 Check for: alpha intact (transparent background), no clipped silhouettes, every
-cell a complete pose, no stray pixels from a bad mask.
+cell a complete pose, no stray pixels from a bad mask, and props that are still
+inside the cell (a raised arm or weapon is the usual casualty).
+
+### 4b. Make a prop survive a busy background
+
+A prop drawn in the same palette as the character will disappear into it — a
+white bulb against cyan hair, a green stalk against a green tail. Lay the prop
+down twice: a silhouette in `PAL.outline`, 1px larger on every axis, then the
+real shape on top.
+
+```js
+E(f, bx, by, 6.2, 6.8, PAL.outline);          // under-shape
+limb(f, bx, by, tipX, tipY, 2.7, PAL.outline);
+E(f, bx, by, 5.0, 5.6, PAL.leekWhite);        // the prop
+limb(f, bx, by, tipX, tipY, 1.9, PAL.leekGreen);
+```
+
+Do the same for arms and hands: they cross the twin-tails, and without the
+under-stroke a raised hand reads as a detached blob floating over the hair.
+Draw the prop **after** the head so it sits in front of the fringe, and give it
+absolute coordinates (`OX = OY = 0`) so it is not shifted twice.
 
 ### 5. Compose the scene
 
@@ -413,6 +433,63 @@ Rules that keep it looking hand-animated:
   repeated flash reads as a strobe, not a beat.
 - **Integer pixels only.** Bounce by whole pixels; fractional offsets blur the
   sprite even with `image-rendering: pixelated`.
+- **Plant the feet.** Give the pose a `drop` value and let the legs stretch or
+  squash to absorb it, instead of translating the whole character. A character
+  that slides vertically reads as floating; one whose knees bend reads as
+  dancing.
+- **Move the parts independently.** Separate `tailL`/`tailR` and `flareL`/`flareR`
+  make a dance look alive; one shared `tail` value makes both tails move as a
+  single rigid shape.
+- **Give the sprite cell padding.** A 72x72 cell holding 64px of character buys
+  the headroom a raised prop needs. Keep the art on its original 64-grid and add
+  a `BASE_X`/`BASE_Y` offset in the draw helpers, so every coordinate stays as
+  authored.
+
+### 7c. Turn the beat data into a live equalizer
+
+`audio_sync.js` also emits `bands`: one row of 16 spectrum values per beat,
+each already stretched across its own min..max. Building the meter is then
+mechanical — one bar per band, one `set` per beat:
+
+```js
+var bands = BEATS.bands;
+var bars = [];
+for (var e = 0; e < 16; e++) {
+  var bar = document.createElement('div');
+  bar.className = 'eqbar';
+  bars.push(bar);
+  eqHost.appendChild(bar);
+}
+
+for (var b = 0; b < beatTimes.length; b++) {
+  if (!bands[b]) continue;
+  for (var k = 0; k < bars.length; k++) tl.set(bars[k], { scaleY: bands[b][k] }, beatTimes[b]);
+}
+```
+
+```css
+.eqbar {
+  height: 100%;
+  transform-origin: bottom;          /* grows up from the horizon */
+  transform: scaleY(0.2);
+  /* dark gaps slice each bar into LED segments */
+  background-image: repeating-linear-gradient(
+    to bottom, rgba(6, 8, 20, 0.82) 0 3px, rgba(6, 8, 20, 0) 3px 11px
+  );
+}
+```
+
+Notes that matter:
+
+- **Do not normalise against the peak.** A loud, compressed track sits near its
+  maximum almost everywhere; the bars then never move. Min..max per band is what
+  makes the meter read.
+- **Snap, do not tween.** `set` on each beat gives the stepped, 8-bit feel; a
+  tween turns it into a smooth blob.
+- **One element per bar, not per frame.** 16 bars x 28 beats is ~450 timeline
+  items, which the seek loop handles without a measurable cost.
+- Keep the bars *behind* the subject on a lower `data-track-index`; they should
+  sit on the horizon line, not float above it.
 
 ### 8. Lint, then render
 

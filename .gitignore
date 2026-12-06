@@ -27,6 +27,13 @@ out/
 *.orig
 *.rej
 
+# Third-party recordings: fetched on demand by `npm run miku`, never committed.
+# The melody may be public domain; the performance is not ours to redistribute.
+templates/*/assets/*.m4a
+templates/*/assets/*.mp3
+templates/*/assets/*.opus
+templates/*/assets/*.webm
+
 # Caches
 .cache/
 .cache-loader/

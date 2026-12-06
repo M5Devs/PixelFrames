@@ -57,14 +57,15 @@
         height: 1260px;
       }
 
-      /* One 64x64 cell of the 6-cell strip, scaled 8x. The window clips the
-         strip so only the current pose shows. */
+      /* One 72x72 cell of the 6-cell strip, scaled 10x. The window clips the
+         strip so only the current pose shows. The cell carries 4px of side
+         padding and 6px of headroom for the raised leek. */
       #miku {
         position: absolute;
-        left: 640px;
-        top: 370px;
-        width: 640px;
-        height: 640px;
+        left: 600px;
+        top: 320px;
+        width: 720px;
+        height: 720px;
         overflow: hidden;
         will-change: transform;
       }
@@ -73,8 +74,8 @@
         position: absolute;
         left: 0;
         top: 0;
-        width: 3840px;
-        height: 640px;
+        width: 4320px;
+        height: 720px;
         image-rendering: pixelated;
       }
 
@@ -91,6 +92,50 @@
           rgba(4, 6, 18, 0.72) 0%,
           rgba(4, 6, 18, 0.34) 46%,
           rgba(4, 6, 18, 0) 72%
+        );
+      }
+
+      /* 8-bit spectrum analyzer standing on the horizon, one bar per band */
+      #eq {
+        position: absolute;
+        left: 60px;
+        top: 300px;
+        width: 1800px;
+        height: 192px;
+        display: flex;
+        align-items: flex-end;
+        gap: 12px;
+      }
+
+      /* stacked-LED look: dark gaps slice each bar into segments */
+      .eqbar {
+        flex: 1 1 0;
+        height: 100%;
+        transform: scaleY(0.2);
+        transform-origin: bottom;
+        background-image:
+          repeating-linear-gradient(
+            to top,
+            rgba(6, 8, 20, 0.82) 0 3px,
+            rgba(6, 8, 20, 0) 3px 11px
+          );
+        background-blend-mode: multiply;
+        box-shadow: 0 0 16px rgba(57, 197, 187, 0.4);
+      }
+
+      /* the whole floor washes with light on each beat drop */
+      #floorflash {
+        position: absolute;
+        left: 0;
+        top: 492px;
+        width: 1920px;
+        height: 588px;
+        opacity: 0;
+        background: linear-gradient(
+          to bottom,
+          rgba(125, 240, 255, 0.5) 0%,
+          rgba(57, 197, 187, 0.16) 34%,
+          rgba(57, 197, 187, 0) 68%
         );
       }
 
@@ -236,6 +281,22 @@
       <!-- The window is plain CSS: only the <img> is a timeline element, so
            the sheet strip stays a single top-level row in the timeline. -->
       <div
+        id="eq"
+        class="clip"
+        data-start="0"
+        data-duration="14"
+        data-track-index="1"
+      ></div>
+
+      <div
+        id="floorflash"
+        class="clip"
+        data-start="0"
+        data-duration="14"
+        data-track-index="2"
+      ></div>
+
+      <div
         id="shadow"
         class="layer clip"
         data-start="0"
@@ -299,13 +360,30 @@
       (function () {
         var BEATS = window.PIXELFRAMES_BEATS;
         var DURATION = 14;
-        var CELL = 640; // 64px sprite at 10x
+        var CELL = 720; // 72px sprite at 10x
         var FRAMES = 6;
         var BOUNCE = 52;
         var NOTE_LIFE = 1.5;
 
         var beatTimes = (BEATS && BEATS.beatTimes) || [];
+        var bands = (BEATS && BEATS.bands) || [];
         var tl = PixelFrames.timeline({ duration: DURATION });
+
+        // --- spectrum bars --------------------------------------------------
+        // One bar per analysed band. Heights come from the track itself, so the
+        // meter follows the music rather than a decorative pattern.
+        var eqHost = document.getElementById('eq');
+        var bars = [];
+        for (var e = 0; e < 16; e++) {
+          var bar = document.createElement('div');
+          bar.className = 'eqbar';
+          var hue = 176 + e * 9;
+          bar.style.backgroundImage =
+            'repeating-linear-gradient(to top, rgba(6,8,20,0.82) 0 3px, rgba(6,8,20,0) 3px 11px),' +
+            'linear-gradient(to top, hsl(' + hue + ' 88% 46%), hsl(' + (hue + 12) + ' 96% 68%))';
+          eqHost.appendChild(bar);
+          bars.push(bar);
+        }
 
         // --- floating notes -------------------------------------------------
         // One note every other beat, alternating side and colour.
@@ -348,6 +426,19 @@
             duration: 0.3,
             ease: 'outCubic',
           });
+
+          // the floor takes the hit with the light rig
+          tl.fromTo('#floorflash', { opacity: 0.85 }, { opacity: 0 }, t, {
+            duration: 0.26,
+            ease: 'outCubic',
+          });
+
+          // spectrum bars snap to the measured energy for this beat
+          if (bands[b]) {
+            for (var k = 0; k < bars.length; k++) {
+              tl.set(bars[k], { scaleY: bands[b][k] }, t);
+            }
+          }
         }
 
         // --- floating notes -------------------------------------------------

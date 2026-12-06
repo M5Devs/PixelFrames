@@ -13,8 +13,11 @@
  * Outputs, all relative to --out:
  *   <name>.m4a     the chosen segment, stream-copied (audio bits untouched)
  *   <name>.json    provenance: source, original duration, cut point, sha256
- *   beats.json     bpm, beat times, confidence
+ *   beats.json     bpm, beat times, confidence, per-beat band energy
  *   beats.js       same data as `window.PIXELFRAMES_BEATS`, for the composition
+ *
+ * `bands` is one row of 16 log-spaced spectrum values per beat, each stretched
+ * across its own min..max so a bar meter driven by it actually moves.
  *
  * The full download stays in .cache/audio/ (git-ignored) so repeated runs do
  * not re-fetch and so the original file is always available.
@@ -239,6 +242,91 @@ function onsetEnvelope(samples, sampleRate) {
   for (let i = 0; i < onset.length; i++) if (onset[i] > peak) peak = onset[i];
   if (peak > 0) for (let i = 0; i < onset.length; i++) onset[i] /= peak;
   return onset;
+}
+
+/**
+ * Two-pole resonant bandpass (RBJ cookbook). Used to split the track into the
+ * bands the equalizer draws, so the bars follow the music instead of a
+ * decorative pattern.
+ */
+function bandpass(samples, sampleRate, freq, q) {
+  const w0 = (2 * Math.PI * freq) / sampleRate;
+  const alpha = Math.sin(w0) / (2 * q);
+  const cosw = Math.cos(w0);
+  const b0 = alpha;
+  const b2 = -alpha;
+  const a0 = 1 + alpha;
+  const a1 = -2 * cosw;
+  const a2 = 1 - alpha;
+  const out = new Float32Array(samples.length);
+  let x1 = 0;
+  let x2 = 0;
+  let y1 = 0;
+  let y2 = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const x0 = samples[i];
+    const y0 = (b0 * x0 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+    x2 = x1;
+    x1 = x0;
+    y2 = y1;
+    y1 = y0;
+    out[i] = y0;
+  }
+  return out;
+}
+
+/** Log-spaced band centres between `low` and `high`. */
+function bandCentres(count, low, high) {
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    out.push(low * Math.pow(high / low, i / (count - 1)));
+  }
+  return out;
+}
+
+/**
+ * RMS energy per band, measured over the window that starts on each beat.
+ * Each band is normalised against its own loudest beat, so quiet high bands
+ * still move, and shaped with a square root for a punchier meter.
+ */
+function bandEnergy(samples, sampleRate, count, beatTimes, windowSeconds) {
+  const centres = bandCentres(count, 60, 8000);
+  const filtered = centres.map((f) => bandpass(samples, sampleRate, f, 1.6));
+  const win = Math.max(1, Math.floor(windowSeconds * sampleRate));
+  const rows = [];
+  const lo = new Float64Array(count).fill(Infinity);
+  const hi = new Float64Array(count).fill(-Infinity);
+
+  for (let b = 0; b < beatTimes.length; b++) {
+    const start = Math.floor(beatTimes[b] * sampleRate);
+    const row = new Float64Array(count);
+    for (let k = 0; k < count; k++) {
+      const buf = filtered[k];
+      let sum = 0;
+      let n = 0;
+      for (let i = start; i < start + win && i < buf.length; i++) {
+        sum += buf[i] * buf[i];
+        n++;
+      }
+      row[k] = Math.sqrt(n ? sum / n : 0);
+      if (row[k] < lo[k]) lo[k] = row[k];
+      if (row[k] > hi[k]) hi[k] = row[k];
+    }
+    rows.push(row);
+  }
+
+  // Stretch each band across its own min..max. A busy track holds a near
+  // constant level, so normalising against the peak alone leaves every bar at
+  // the top of its travel and the meter looks frozen.
+  return rows.map((row) => {
+    const out = [];
+    for (let k = 0; k < count; k++) {
+      const span = hi[k] - lo[k];
+      const t = span > 1e-9 ? (row[k] - lo[k]) / span : 0.5;
+      out.push(Number((0.12 + 0.88 * Math.pow(t, 0.75)).toFixed(3)));
+    }
+    return out;
+  });
 }
 
 function onsetAt(onset, frame) {
@@ -505,6 +593,17 @@ function main(argv) {
       `(onset ${beats.confidence}, contrast ${beats.contrast}x)`
   );
 
+  // --- per-band energy, for the equalizer --------------------------------
+  const EQ_BANDS = 16;
+  const bands = bandEnergy(
+    decoded.samples,
+    decoded.sampleRate,
+    EQ_BANDS,
+    beats.beatTimes,
+    Math.min(0.16, 60 / Math.max(1, beats.bpm) * 0.5)
+  );
+  log(`spectrum -> ${bands.length} beats x ${EQ_BANDS} bands`);
+
   // --- write the beat grid ------------------------------------------------
   const payload = {
     source: isUrl(opts.audio) ? opts.audio : path.basename(source),
@@ -514,6 +613,7 @@ function main(argv) {
     confidence: beats.confidence,
     contrast: beats.contrast,
     beatTimes: beats.beatTimes,
+    bands,
   };
 
   fs.writeFileSync(path.join(outDir, 'beats.json'), JSON.stringify(payload, null, 2) + '\n');

@@ -3,8 +3,8 @@
   "script": "../art/miku.js",
   "out": "../../templates/miku-polka/assets/miku_sheet.png",
   "meta": "../../templates/miku-polka/assets/miku_sheet.json",
-  "frameWidth": 64,
-  "frameHeight": 64,
+  "frameWidth": 72,
+  "frameHeight": 72,
   "frames": 6,
   "layout": "horizontal",
   "padding": 0

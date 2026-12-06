@@ -423,7 +423,6 @@ function run(opts) {
       .slice(-12)
       .join('\n');
     if (!opts.keep) fs.rmSync(workDir, { recursive: true, force: true });
-  meta.outPath = cfg.outPath;
     die(
       `LibreSprite did not export the sheet (exit ${result.status}).\n${details}\n` +
         (opts.keep ? `generated script kept in ${workDir}` : 're-run with --keep to inspect the generated script')

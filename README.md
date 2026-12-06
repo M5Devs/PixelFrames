@@ -87,7 +87,7 @@ npm run miku      # download → trim → detect tempo → draw art → render
 | `engine/render.js` | HyperFrames render wrapper + ffprobe verification |
 | `engine/timeline.js` | Seekable animation controller registered as `window.__timelines[id]` |
 | `templates/demo-scene/` | Working 1080p scene: backdrop, slime, dialogue box, CRT pass, audio |
-| `templates/miku-polka/` | Beat-synced showcase: chibi Miku dancing to Ievan Polkka |
+| `templates/miku-polka/` | Beat-synced showcase: 6-pose Miku dance, spectrum equalizer, spotlight rig |
 | `skills/pixelframes/SKILL.md` | Operating manual for coding agents |
 
 ## How the bridge works
@@ -206,7 +206,7 @@ Outputs, next to the trimmed audio:
 | File | Contents |
 | --- | --- |
 | `miku_song.m4a` | the trimmed segment |
-| `beats.json` | `bpm`, `beatTimes[]`, `confidence`, `contrast`, `source` |
+| `beats.json` | `bpm`, `beatTimes[]`, `bands[]`, `confidence`, `contrast`, `source` |
 | `beats.js` | the same JSON on `window.PIXELFRAMES_BEATS`, for the composition |
 
 `contrast` is the beat-grid mean divided by the all-frames mean onset. Values
@@ -224,6 +224,22 @@ beatTimes.forEach(function (t, i) {
   tl.fromTo(flash, { opacity: 0.8 }, { opacity: 0 }, t, { duration: 0.34 });
 });
 ```
+
+Each beat also carries a 16-band spectrum row. `bands[i][k]` is the RMS energy
+in one log-spaced band (60 Hz – 8 kHz), measured through a bank of resonant
+bandpass filters over the window that starts on the beat. Every band is
+stretched across its own min..max first: a busy track holds a near-constant
+level, so normalising against the peak alone leaves every bar pinned at the top
+of its travel and the meter looks frozen. `templates/miku-polka/` renders those
+rows as a segmented LED equalizer standing on the horizon, so the bars follow
+the actual arrangement rather than a decorative pattern.
+
+The downloaded clip is **not** committed. `.gitignore` drops
+`templates/*/assets/*.{m4a,mp3,opus,webm}` and `npm run miku` fetches it into
+`.cache/audio/` on demand — the melody of Ievan Polkka is public domain, but
+that particular performance is not ours to redistribute. The beat grid and the
+band data are derived numbers, so they stay in the repo and the render stays
+reproducible once the audio is fetched.
 
 Swap the track, re-run `audio_sync.js`, and the same scene re-times itself.
 
