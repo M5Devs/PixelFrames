@@ -9,11 +9,13 @@
     "node": ">=22.19.0"
   },
   "scripts": {
+    "setup": "bash bridges/install-libresprite.sh",
     "sprite": "node bridges/libresprite_bridge.js",
     "audio": "node bridges/sfx_8bit.js",
     "render": "node engine/render.js",
     "check": "node engine/render.js --check",
-    "demo": "node bridges/libresprite_bridge.js --spec bridges/specs/slime.json && node bridges/libresprite_bridge.js --spec bridges/specs/forest_bg.json && node bridges/sfx_8bit.js --from-html templates/demo-scene/index.html --out templates/demo-scene/assets --prefix scene && node engine/render.js templates/demo-scene"
+    "demo": "node bridges/libresprite_bridge.js --spec bridges/specs/slime.json && node bridges/libresprite_bridge.js --spec bridges/specs/forest_bg.json && node bridges/sfx_8bit.js --from-html templates/demo-scene/index.html --out templates/demo-scene/assets --prefix scene && node engine/render.js templates/demo-scene",
+    "verify": "node engine/render.js templates/demo-scene --check"
   },
   "dependencies": {
     "hyperframes": "^0.10.15"

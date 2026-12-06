@@ -34,8 +34,8 @@ time.
 ## Quickstart
 
 ```bash
-npm install                      # HyperFrames + Playwright Chromium
-./bridges/install-libresprite.sh # vendored LibreSprite AppImage in tools/
+npm install       # HyperFrames + Playwright Chromium
+npm run setup     # fetch + extract LibreSprite into tools/ (git-ignored)
 sudo apt-get install -y ffmpeg xvfb
 
 # 1. draw the sprite sheet and the backdrop with LibreSprite

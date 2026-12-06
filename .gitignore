@@ -19,3 +19,22 @@ renders/
 
 # Agent scratch space
 .openhands/
+
+# Scratch output (single-voice SFX, throwaway renders)
+out/
+*.tmp
+*.bak
+*.orig
+*.rej
+
+# Caches
+.cache/
+.cache-loader/
+.vite/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
