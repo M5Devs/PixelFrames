@@ -1,66 +1,52 @@
 /**
- * Hatsune Miku — 64x64, 6-frame chibi dance for the Ievan Polkka showcase.
+ * Hatsune Miku — 64x64 chibi dance, 6 frames, for the Ievan Polkka showcase.
  *
- * Everything is drawn in a 64x64 local space; the pose only shifts the origin
- * (bounce/lean) and the tail/arm angles, so the character stays on model and
- * every frame reads as the same person.
+ * Proportions follow the chibi reference: the head is half the character, the
+ * body is a stub, and the twin-tails are long enough to fall past the feet.
+ * Everything is authored on a 64x64 grid; BASE_X/BASE_Y centre it in the 72x72
+ * cell that gives the raised leek its headroom.
  *
- * Silhouette checklist, in draw order: twin-tails behind, thigh-highs, pleated
- * skirt, sleeveless top with tie, detached sleeves, the leek, then head, bangs,
- * headphones, face and hair ties. A dark outline pass runs last.
+ * Draw order, back to front: twin-tails, legs, skirt, torso, arms, head, bangs,
+ * face, the leek (in front of the fringe), hair ties, then a 1px outline pass
+ * that gives the whole sprite its black keyline.
  *
  * Contract: define drawFrame(f).
  */
 
 var PAL = {
-  outline: hex('#0a1018'),
+  outline: hex('#0a0a12'),
 
-  hair: hex('#39c5bb'),
-  hairMid: hex('#1e847f'),
-  hairDeep: hex('#136b66'),
-  hairLite: hex('#99ffee'),
-  hairShine: hex('#d8fff8'),
+  hair: hex('#48a8a0'),
+  hairShade: hex('#387868'),
+  hairDeep: hex('#26564f'),
+  hairLite: hex('#7fd4c8'),
+  hairShine: hex('#e6fffb'),
 
-  tie: hex('#1a1a2e'),
-  tieRed: hex('#e63946'),
+  skin: hex('#f8cda8'),
+  skinShade: hex('#e3a983'),
 
-  skin: hex('#ffe0bd'),
-  skinShade: hex('#e8b48c'),
-  skinDeep: hex('#cf9070'),
+  eye: hex('#101018'),
+  eyeWhite: hex('#ffffff'),
+  blush: hex('#f79aa8'),
+  mouth: hex('#ef6f92'),
+  mouthDeep: hex('#c23a63'),
 
-  eyeWhite: hex('#f7feff'),
-  iris: hex('#2ba9a0'),
-  irisDeep: hex('#146c68'),
-  pupil: hex('#0b2a2e'),
-  lash: hex('#14232b'),
-  blush: hex('#f7a8a8'),
+  cloth: hex('#232338'),
+  clothLite: hex('#3e3e5c'),
+  tie: hex('#8c8c96'),
+  tieShade: hex('#5e5e68'),
+  tieRed: hex('#d93a4a'),
 
-  top: hex('#cbd5e1'),
-  topShade: hex('#94a3b8'),
-  topLite: hex('#eef2f7'),
-
-  skirt: hex('#1e293b'),
-  skirtShade: hex('#131c29'),
-  skirtTrim: hex('#39c5bb'),
-
-  sleeve: hex('#1a1a2e'),
-  sleeveLite: hex('#334155'),
-
-  headset: hex('#1a1a2e'),
-  headsetLite: hex('#3b4252'),
-  headsetCyan: hex('#39c5bb'),
-  headsetPink: hex('#e63946'),
-
-  leekWhite: hex('#f8fafc'),
-  leekWhiteShade: hex('#d3dde6'),
-  leekGreen: hex('#4ade80'),
-  leekGreenDeep: hex('#15803d'),
+  leekWhite: hex('#f2f6f8'),
+  leekShade: hex('#c9d5dd'),
+  leekGreen: hex('#4fc46a'),
+  leekGreenDeep: hex('#2a8a44'),
 };
 
 // ---------------------------------------------------------------- primitives
 
-// The art is authored on a 64x64 grid; the cell is 72x72 so the raised leek has
-// headroom and the flared tails never touch an edge.
+// Authored on 64x64; the cell is 72x72 so the raised leek and the flared tails
+// always have room.
 var BASE_X = 4;
 var BASE_Y = 6;
 var OX = 0;
@@ -72,10 +58,9 @@ function H(f, x, y, w, c) { hline(f, x + OX + BASE_X, y + OY + BASE_Y, w, c); }
 function V(f, x, y, h, c) { vline(f, x + OX + BASE_X, y + OY + BASE_Y, h, c); }
 function E(f, cx, cy, rx, ry, c) { ellipse(f, cx + OX + BASE_X, cy + OY + BASE_Y, rx, ry, c); }
 
-/** Filled circle, used for the twin-tail chain. */
 function disc(f, cx, cy, r, c) { E(f, cx, cy, r, r, c); }
 
-/** Thick line between two points — arms and the leek. */
+/** Thick line between two points — arms, stalks, tail bones. */
 function limb(f, x0, y0, x1, y1, r, c) {
   var dx = x1 - x0;
   var dy = y1 - y0;
@@ -87,9 +72,32 @@ function limb(f, x0, y0, x1, y1, r, c) {
   }
 }
 
+/** A hair lock: a rectangle that tapers to a point over `len` rows. */
+function spike(f, x, y, w, len, c) {
+  for (var i = 0; i < len; i++) {
+    var ww = Math.max(1, Math.round(w * (1 - i / len)));
+    R(f, x + Math.round((w - ww) / 2), y + i, ww, 1, c);
+  }
+}
+
 /**
- * One-pixel dark outline around the silhouette. Collected first, written
- * second, so the pass does not walk into the pixels it just created.
+ * Rounded rectangle with independent top and bottom corner radii: a big top
+ * radius domes the crown, a smaller one keeps the chin from pinching to a point.
+ */
+function roundedBox(f, x0, y0, x1, y1, rt, rb, c) {
+  for (var y = y0; y <= y1; y++) {
+    var d = 0;
+    var r = 0;
+    if (y < y0 + rt) { d = y0 + rt - y; r = rt; }
+    else if (y > y1 - rb) { d = y - (y1 - rb); r = rb; }
+    var inset = d > 0 ? Math.round(r - Math.sqrt(Math.max(0, r * r - d * d))) : 0;
+    H(f, x0 + inset, y, x1 - x0 + 1 - 2 * inset, c);
+  }
+}
+
+/**
+ * One-pixel dark keyline around the silhouette. Collected first, written
+ * second, so the pass never walks into pixels it just created.
  */
 function outline(f, color) {
   var marks = [];
@@ -113,8 +121,8 @@ var FRAME_COUNT = 6;
 
 /**
  * One pose per frame, six frames per loop. The cycle is a weight shift:
- * left -> up -> right -> down -> flip, so consecutive beats alternate which hip
- * is loaded instead of repeating one bounce.
+ * left -> up -> right -> squat -> flip, so consecutive beats alternate which
+ * hip is loaded instead of repeating one bounce.
  *
  *   hip           horizontal pelvis shift in px; the feet stay planted
  *   drop          vertical offset of the upper body. Negative stretches up,
@@ -123,146 +131,197 @@ var FRAME_COUNT = 6;
  *   headDx        extra head offset on top of `hip`, so the head leads the sway
  *   tailL/tailR   independent tail swing, -1..1
  *   flareL/flareR how far each tail opens outward, 0..1.3
- *   armL/armR     arm lift, -0.2..1
- *   leekA         leek angle in radians from vertical; negative tilts left
+ *   armL          the leek arm; armR the free arm
+ *   leekA         leek angle from vertical, in radians; negative tilts left
  */
 var POSES = [
-  { hip: -1, drop: 0, headDx: 0, headDy: 0, tailL: -0.45, tailR: 0.45, flareL: 0.15, flareR: 0.15, armL: 0.20, armR: 0.90, leekA: -0.05, mouth: 'sing', eyes: 'open', blush: 0 },
-  { hip: -3, drop: -1, headDx: -1, headDy: 0, tailL: -1.00, tailR: 0.25, flareL: 1.00, flareR: 0.05, armL: 0.60, armR: 0.95, leekA: -0.35, mouth: 'open', eyes: 'open', blush: 1 },
-  { hip: 0, drop: -3, headDx: 0, headDy: 0, tailL: -0.55, tailR: 0.55, flareL: 1.10, flareR: 1.10, armL: 1.00, armR: 1.00, leekA: 0.00, mouth: 'open', eyes: 'happy', blush: 1 },
-  { hip: 3, drop: -1, headDx: 1, headDy: 0, tailL: -0.25, tailR: 1.00, flareL: 0.05, flareR: 1.00, armL: 0.55, armR: 1.00, leekA: 0.40, mouth: 'sing', eyes: 'open', blush: 0 },
-  { hip: 0, drop: 3, headDx: 0, headDy: 0, tailL: 0.30, tailR: -0.30, flareL: -0.15, flareR: -0.15, armL: 0.00, armR: 0.70, leekA: 0.20, mouth: 'smile', eyes: 'blink', blush: 1 },
-  { hip: 1, drop: -2, headDx: 1, headDy: 0, tailL: 1.20, tailR: 1.20, flareL: 0.80, flareR: 0.30, armL: 0.95, armR: 1.00, leekA: 0.30, mouth: 'open', eyes: 'happy', blush: 1 },
+  { hip: -1, drop: 0, headDx: 0, headDy: 0, tailL: -0.45, tailR: 0.45, flareL: 0.15, flareR: 0.15, armL: 0.90, armR: 0.20, leekA: -0.10, mouth: 'sing', eyes: 'open', blush: 0 },
+  { hip: -3, drop: -1, headDx: -1, headDy: -1, tailL: -1.00, tailR: 0.25, flareL: 1.00, flareR: 0.05, armL: 0.95, armR: 0.60, leekA: -0.40, mouth: 'open', eyes: 'open', blush: 1 },
+  { hip: 0, drop: -3, headDx: 0, headDy: 0, tailL: -0.55, tailR: 0.55, flareL: 1.10, flareR: 1.10, armL: 1.00, armR: 1.00, leekA: -0.20, mouth: 'open', eyes: 'happy', blush: 1 },
+  { hip: 3, drop: -1, headDx: 1, headDy: 0, tailL: -0.25, tailR: 1.00, flareL: 0.05, flareR: 1.00, armL: 1.00, armR: 0.55, leekA: -0.05, mouth: 'sing', eyes: 'open', blush: 0 },
+  { hip: 0, drop: 3, headDx: 0, headDy: 1, tailL: 0.30, tailR: -0.30, flareL: -0.15, flareR: -0.15, armL: 0.70, armR: 0.00, leekA: -0.30, mouth: 'smile', eyes: 'blink', blush: 1 },
+  { hip: 1, drop: -2, headDx: 1, headDy: -1, tailL: 1.20, tailR: 1.20, flareL: 0.80, flareR: 0.30, armL: 1.00, armR: 0.95, leekA: -0.15, mouth: 'open', eyes: 'happy', blush: 1 },
 ];
 
 // ------------------------------------------------------------------ the parts
 
 /**
- * Twin-tail: a tapering chain along a curved path. Each side takes its own
- * swing and flare, so the pair never moves as one rigid shape, and the tip lags
- * the body bounce instead of tracking it exactly.
+ * One twin-tail: a thick tapering chain that leaves the tie, arcs outward past
+ * the head, then falls almost to the floor. `tailL/tailR` swing it and
+ * `flareL/flareR` push it further out, so the pair never moves as one shape.
  */
 function tail(f, side, p) {
-  var baseX = side < 0 ? 16 : 48;
-  var baseY = 12;
-  var len = 48;
-  var swing = (side < 0 ? p.tailL : p.tailR) * 8;
-  var flareN = side < 0 ? p.flareL : p.flareR;
-  var flare = 2 + flareN * 6;
+  var baseX = side < 0 ? 21 : 43;
+  var baseY = 9;
+  var swing = (side < 0 ? p.tailL : p.tailR) * 3.2;
+  var flare = (side < 0 ? p.flareL : p.flareR) * 4.5;
 
-  // flaring lifts the tail outward, so it trades vertical reach for width
-  var reach = len * (1 - 0.22 * Math.min(1.4, flareN));
+  for (var i = 0; i <= 44; i++) {
+    var t = i / 44;
+    var out = 2.0 + (7.0 + flare) * Math.sin(Math.PI * t * 0.62) - 2.0 * t * t;
+    var x = baseX + side * out + swing * Math.sin(Math.PI * t * 0.85);
+    var y = baseY + 52 * t - p.drop * 0.45 * t;
+    var r = 3.8 - 1.2 * t + 0.8 * Math.sin(Math.PI * t)
+      - 1.8 * Math.max(0, (t - 0.82) / 0.18);
 
-  for (var i = 0; i <= 52; i++) {
-    var t = i / 52;
-    var x = baseX + side * (1.5 * t + flare * t * t)
-      + swing * Math.sin(Math.PI * t * 0.8)
-      + swing * 0.35 * Math.sin(2 * Math.PI * t);
-    // the tip drags behind the body: it rises late and falls late
-    var y = baseY + reach * t - p.drop * 0.5 * t;
-
-    var r = 4.2 - 2.9 * t;
-    disc(f, x, y, r, t > 0.55 ? PAL.hairMid : PAL.hair);
-
-    // inner highlight keeps the tail from reading as a flat noodle
-    if (t > 0.08 && t < 0.7) {
-      disc(f, x - side * r * 0.5, y, Math.max(0.7, r * 0.32), PAL.hairLite);
+    disc(f, x, y, r, PAL.hair);
+    // shaded outer edge and a bright inner highlight keep it from reading flat
+    if (t > 0.12) {
+      disc(f, x + side * r * 0.5, y + 0.4, Math.max(0.8, r * 0.45), PAL.hairShade);
     }
-    if (t > 0.82) disc(f, x, y, Math.max(0.55, r * 0.6), PAL.hairDeep);
+    if (t > 0.06 && t < 0.78) {
+      disc(f, x - side * r * 0.42, y, Math.max(0.7, r * 0.28), PAL.hairLite);
+    }
+    if (t > 0.9) disc(f, x, y, Math.max(0.6, r * 0.5), PAL.hairDeep);
   }
 }
 
-/** Black/red square hair tie at the base of a tail. */
-function hairTie(f, side, p) {
-  var x = side < 0 ? 13 : 46;
-  var y = 11;
-  R(f, x, y, 5, 4, PAL.tie);
-  H(f, x, y + 1, 5, PAL.tieRed);
-  X(f, x + 2, y + 3, PAL.tieRed);
-}
-
 /**
- * Legs stretch and squash with `drop` while the boots stay nailed to the floor,
- * so a squat reads as a squat rather than the whole character sinking.
+ * Legs stretch and squash with `drop` while the boots stay on the floor, so a
+ * squat reads as a squat instead of the whole character sliding down.
  */
 function legs(f, p, drop) {
-  var top = 49 + drop;
-  R(f, 23, top, 6, 58 - top, PAL.sleeve);
-  R(f, 35, top, 6, 58 - top, PAL.sleeve);
-  H(f, 23, top, 6, PAL.headsetCyan);
-  H(f, 35, top, 6, PAL.headsetCyan);
-  V(f, 25, top + 2, 7, PAL.sleeveLite);
-  V(f, 37, top + 2, 7, PAL.sleeveLite);
-  // boots flare at the ankle
-  R(f, 22, 58, 8, 5, PAL.sleeve);
-  R(f, 34, 58, 8, 5, PAL.sleeve);
-  H(f, 22, 58, 8, PAL.sleeveLite);
-  H(f, 34, 58, 8, PAL.sleeveLite);
-  H(f, 22, 62, 8, PAL.outline);
-  H(f, 34, 62, 8, PAL.outline);
+  var top = 52 + drop;
+  R(f, 26, top, 4, 59 - top, PAL.cloth);
+  R(f, 34, top, 4, 59 - top, PAL.cloth);
+  H(f, 26, top, 4, PAL.hair);
+  H(f, 34, top, 4, PAL.hair);
+  R(f, 25, 59, 5, 4, PAL.cloth);
+  R(f, 34, 59, 5, 4, PAL.cloth);
+  H(f, 25, 62, 5, PAL.clothLite);
+  H(f, 34, 62, 5, PAL.clothLite);
 }
 
-/** Skirt hem swings wider than the waist, which is what sells the hip sway. */
+/** Pleated skirt; the hem swings wider than the waist to sell the hip sway. */
 function skirt(f, p) {
   var sway = p.hip * 0.8;
-  for (var y = 42; y <= 50; y++) {
-    var t = (y - 42) / 8;
-    var half = 8 + t * 4;
+  for (var y = 44; y <= 51; y++) {
+    var t = (y - 44) / 7;
+    var half = 6 + t * 4;
     var cx = 32 + sway * t;
-    H(f, Math.round(cx - half), y, Math.round(half * 2), PAL.skirt);
+    H(f, Math.round(cx - half), y, Math.round(half * 2), PAL.cloth);
   }
-  for (var i = 0; i < 6; i++) {
-    V(f, 21 + i * 4 + Math.round(sway * 0.8), 43, 7, PAL.skirtShade);
-  }
-  H(f, 20 + Math.round(sway), 50, 25, PAL.skirtTrim);
+  for (var i = 0; i < 4; i++) V(f, 26 + i * 4, 45, 6, PAL.clothLite);
+  H(f, 21 + Math.round(sway), 52, 22, PAL.hair);
 }
 
-/** Chest shears toward the head, so the sway reads through the whole body. */
+/** Black sleeveless top with the grey tie; the chest shears toward the head. */
 function torso(f, p) {
-  for (var y = 33; y <= 42; y++) {
-    var t = (y - 33) / 9;
-    var half = 6 + t * 2;
-    var cx = 32 + p.headDx * 0.7 * (1 - t);
-    H(f, Math.round(cx - half), y, Math.round(half * 2), PAL.top);
+  for (var y = 33; y <= 45; y++) {
+    var t = (y - 33) / 12;
+    var half = 6 + t * 0.5;
+    var cx = 32 + p.headDx * 0.6 * (1 - t);
+    H(f, Math.round(cx - half), y, Math.round(half * 2), PAL.cloth);
   }
-  V(f, 26 + p.headDx, 35, 7, PAL.topShade);
-  H(f, 29 + p.headDx, 34, 7, PAL.topLite);
-  // bare shoulders (sleeveless top)
-  R(f, 23, 33, 4, 4, PAL.skin);
-  R(f, 38, 33, 4, 4, PAL.skin);
-}
-
-/** Cyan necktie, knot at the collar. */
-function necktie(f, p) {
-  R(f, 30, 32, 5, 3, PAL.hairMid);
-  R(f, 31, 35, 3, 7, PAL.hair);
-  X(f, 32, 42, PAL.hairMid);
-  X(f, 31, 36, PAL.hairLite);
+  E(f, 32, 34, 7, 2.5, PAL.cloth);
+  R(f, 30, 35, 4, 2, PAL.tie);
+  R(f, 31, 37, 2, 8, PAL.tie);
+  R(f, 31, 37, 1, 8, PAL.tieShade);
 }
 
 /**
- * Shoulder -> cyan cuff -> bare forearm -> hand. Every stroke is backed by a
- * dark under-stroke, because the arms cross the twin-tails and would otherwise
- * dissolve into the cyan. Returns the hand position.
+ * Shoulder -> teal sleeve -> bare forearm -> hand. `lift` 0 hangs at her side
+ * and 1 raises the arm out and up. Every stroke is backed by a dark under-stroke,
+ * because the arms cross the twin-tails and would otherwise dissolve into the
+ * cyan. Returns the hand position.
  */
 function arm(f, side, p) {
   var lift = side < 0 ? p.armL : p.armR;
-  var sx = 32 + side * 8;
-  var sy = 35;
-  var ex = 32 + side * (9 + lift * 11);
-  var ey = 35 - lift * 11;
-  var cx = sx + (ex - sx) * 0.45;
-  var cy = sy + (ey - sy) * 0.45;
+  var sx = 32 + side * 7;
+  var sy = 36;
+  var ex = 32 + side * (7 + lift * 13);
+  var ey = 40 - lift * 16;
+  var cx = sx + (ex - sx) * 0.42;
+  var cy = sy + (ey - sy) * 0.42;
 
-  limb(f, sx, sy, ex, ey, 3.1, PAL.outline);
-  limb(f, sx, sy, cx, cy, 2.0, PAL.sleeve);
-  disc(f, cx, cy, 2.5, PAL.outline);
-  disc(f, cx, cy, 2.0, PAL.sleeveLite);
-  limb(f, cx, cy, ex, ey, 2.2, PAL.outline);
-  limb(f, cx, cy, ex, ey, 1.4, PAL.skin);
-  disc(f, ex, ey, 2.9, PAL.outline);
-  disc(f, ex, ey, 2.1, PAL.skin);
+  limb(f, sx, sy, ex, ey, 3.0, PAL.outline);
+  limb(f, sx, sy, cx, cy, 2.0, PAL.hair);
+  disc(f, cx, cy, 2.1, PAL.hairShade);
+  limb(f, cx, cy, ex, ey, 2.0, PAL.outline);
+  limb(f, cx, cy, ex, ey, 1.2, PAL.skin);
+  disc(f, ex, ey, 2.6, PAL.outline);
+  disc(f, ex, ey, 1.9, PAL.skin);
   return { x: ex, y: ey };
+}
+
+/**
+ * The head: one rounded box for the hair, a smaller one for the face. A domed
+ * crown and a soft jaw are what make the chibi read as cute rather than boxy.
+ */
+function head(f, p) {
+  roundedBox(f, 17, 2, 47, 33, 10, 9, PAL.hair);
+  roundedBox(f, 23, 15, 41, 33, 8, 4, PAL.skin);
+}
+
+/** Asymmetric fringe with pointed locks over the brow, plus a crown shine. */
+function bangs(f, p) {
+  R(f, 20, 11, 25, 4, PAL.hair);
+  spike(f, 20, 14, 4, 6, PAL.hair);
+  spike(f, 25, 14, 4, 4, PAL.hair);
+  spike(f, 30, 14, 4, 5, PAL.hair);
+  spike(f, 35, 14, 4, 3, PAL.hair);
+  spike(f, 40, 14, 3, 5, PAL.hair);
+
+  H(f, 25, 9, 12, PAL.hairShine);
+  X(f, 23, 10, PAL.hairShine);
+  X(f, 38, 10, PAL.hairShine);
+}
+
+/**
+ * Big solid eyes with a square highlight, blush, and an open singing mouth —
+ * the three features that carry the reference's expression.
+ */
+function face(f, p) {
+  for (var i = 0; i < 2; i++) {
+    var x = i === 0 ? 25 : 35;
+
+    if (p.eyes === 'blink') {
+      H(f, x, 22, 5, PAL.eye);
+      X(f, x + 1, 21, PAL.eye);
+      X(f, x + 3, 21, PAL.eye);
+      continue;
+    }
+    if (p.eyes === 'happy') {
+      H(f, x, 23, 5, PAL.eye);
+      X(f, x, 22, PAL.eye);
+      X(f, x + 4, 22, PAL.eye);
+      continue;
+    }
+
+    R(f, x, 19, 5, 7, PAL.eye);
+    R(f, x + 1, 20, 2, 2, PAL.eyeWhite);
+    X(f, x + 3, 23, PAL.eyeWhite);
+  }
+
+  // blush, heavier on the big beats
+  H(f, 23, 26, 3, PAL.blush);
+  H(f, 39, 26, 3, PAL.blush);
+  if (p.blush) {
+    X(f, 24, 27, PAL.blush);
+    X(f, 40, 27, PAL.blush);
+  }
+
+  // mouth
+  if (p.mouth === 'open') {
+    R(f, 30, 27, 5, 4, PAL.mouth);
+    H(f, 30, 27, 5, PAL.mouthDeep);
+    X(f, 31, 30, PAL.mouthDeep);
+    X(f, 33, 30, PAL.mouthDeep);
+  } else if (p.mouth === 'sing') {
+    R(f, 30, 28, 4, 3, PAL.mouth);
+    H(f, 30, 28, 4, PAL.mouthDeep);
+  } else {
+    H(f, 30, 29, 5, PAL.mouthDeep);
+    X(f, 30, 28, PAL.mouth);
+    X(f, 34, 28, PAL.mouth);
+  }
+}
+
+/** The red ties that hold the twin-tails, at the top corners of the head. */
+function hairTie(f, side, p) {
+  var x = side < 0 ? 19 : 42;
+  R(f, x, 7, 3, 5, PAL.tieRed);
+  H(f, x, 11, 3, PAL.mouthDeep);
 }
 
 /**
@@ -274,8 +333,8 @@ function leek(f, hand, p) {
   var a = p.leekA;
   var dx = Math.sin(a);
   var dy = -Math.cos(a);
-  var len = 19;
-  var leaf = 6;
+  var len = 20;
+  var leaf = 7;
   var tipX = hand.x + dx * len;
   var tipY = hand.y + dy * len;
   var bx = hand.x;
@@ -286,139 +345,23 @@ function leek(f, hand, p) {
     [tipX + dx * (leaf + 2), tipY + dy * (leaf + 2)],
   ];
 
-  // dark silhouette, 1px larger all round
-  E(f, bx, by, 6.2, 6.8, PAL.outline);
-  limb(f, bx + dx * 2, by + dy * 2, tipX, tipY, 2.7, PAL.outline);
+  E(f, bx, by, 6.8, 7.4, PAL.outline);
+  limb(f, bx + dx * 2, by + dy * 2, tipX, tipY, 3.4, PAL.outline);
   for (var i = 0; i < leaves.length; i++) {
-    limb(f, tipX, tipY, leaves[i][0], leaves[i][1], 2.0, PAL.outline);
+    limb(f, tipX, tipY, leaves[i][0], leaves[i][1], 2.4, PAL.outline);
   }
 
-  // white bulb gripped in the fist
-  E(f, bx, by, 5.0, 5.6, PAL.leekWhite);
-  V(f, bx - 3, by - 3, 5, PAL.leekWhiteShade);
-  H(f, bx - 3, by + 3, 6, PAL.leekWhiteShade);
+  E(f, bx, by, 5.6, 6.2, PAL.leekWhite);
+  V(f, bx - 3, by - 3, 5, PAL.leekShade);
+  H(f, bx - 3, by + 3, 6, PAL.leekShade);
   X(f, bx + 2, by - 3, PAL.leekWhite);
 
-  // green stalk out of the bulb to the tip
-  limb(f, bx + dx * 3, by + dy * 3, tipX, tipY, 1.9, PAL.leekGreen);
+  limb(f, bx + dx * 3, by + dy * 3, tipX, tipY, 2.6, PAL.leekGreen);
   limb(f, bx + dx * 3 - 1, by + dy * 3, tipX - 1, tipY, 0.7, PAL.leekGreenDeep);
 
-  // leaves fanning off the tip
-  limb(f, tipX, tipY, leaves[0][0], leaves[0][1], 1.2, PAL.leekGreen);
-  limb(f, tipX, tipY, leaves[1][0], leaves[1][1], 1.2, PAL.leekGreenDeep);
-  limb(f, tipX, tipY, leaves[2][0], leaves[2][1], 1.1, PAL.leekGreen);
-}
-
-function neck(f, p) {
-  R(f, 30, 29, 4, 4, PAL.skinShade);
-}
-
-function head(f, p) {
-  E(f, 32, 19, 12.4, 11.6, PAL.skin);
-  // jaw shading
-  H(f, 26, 28, 12, PAL.skinShade);
-  H(f, 28, 29, 8, PAL.skinShade);
-}
-
-/** Bangs with a jagged fringe, plus the two long side locks. */
-function bangs(f, p) {
-  E(f, 32, 9, 12.8, 5.6, PAL.hair);
-
-  // fringe points, staggered so the hairline is not a straight cut
-  // x, y, w, height — a jagged hairline rather than a straight cut
-  var spikes = [
-    [20, 11, 4, 3], [24, 12, 5, 5], [29, 11, 3, 4], [32, 12, 3, 6],
-    [35, 11, 4, 4], [39, 12, 5, 5], [44, 11, 2, 3],
-  ];
-  for (var i = 0; i < spikes.length; i++) {
-    var s = spikes[i];
-    R(f, s[0], s[1], s[2], s[3], PAL.hair);
-    X(f, s[0] + 1, s[1] + s[3], PAL.hairMid);
-  }
-  // one long lock falling between the eyes
-  R(f, 31, 12, 2, 4, PAL.hair);
-
-  // side locks framing the face
-  R(f, 19, 13, 3, 11, PAL.hair);
-  R(f, 43, 13, 3, 11, PAL.hair);
-  H(f, 19, 23, 3, PAL.hairMid);
-  H(f, 43, 23, 3, PAL.hairMid);
-
-  // highlight band across the crown
-  H(f, 26, 6, 12, PAL.hairLite);
-  H(f, 28, 5, 8, PAL.hairLite);
-}
-
-/** Headband, drawn under the hair so only the crown shows. */
-function band(f, p) {
-  for (var x = 21; x <= 43; x++) {
-    var t = (x - 32) / 11;
-    var y = 3 + Math.round(t * t * 3);
-    V(f, x, y, 3, PAL.headset);
-  }
-}
-
-/** Ear cups, drawn over the side locks. */
-function cups(f, p) {
-  for (var side = -1; side <= 1; side += 2) {
-    var cx = 32 + side * 13;
-    E(f, cx, 15, 3.6, 4.4, PAL.headset);
-    E(f, cx, 15, 2.6, 3.4, PAL.headsetLite);
-    E(f, cx, 15, 1.6, 2.4, PAL.headsetCyan);
-    X(f, cx - 1, 13, PAL.headsetPink);
-    R(f, cx - 1, 9, 3, 3, PAL.headset);
-    H(f, cx - 1, 9, 3, PAL.headsetCyan);
-  }
-}
-
-function face(f, p) {
-  for (var side = -1; side <= 1; side += 2) {
-    var ex = 32 + side * 6;
-
-    if (p.eyes === 'blink') {
-      H(f, ex - 3, 22, 6, PAL.lash);
-      continue;
-    }
-    if (p.eyes === 'happy') {
-      // ^ ^ eyes
-      X(f, ex - 3, 23, PAL.lash);
-      X(f, ex - 2, 22, PAL.lash);
-      X(f, ex - 1, 21, PAL.lash);
-      X(f, ex, 22, PAL.lash);
-      X(f, ex + 1, 23, PAL.lash);
-      continue;
-    }
-
-    // big teal anime eye
-    R(f, ex - 3, 18, 6, 8, PAL.eyeWhite);
-    R(f, ex - 2, 19, 4, 6, PAL.iris);
-    R(f, ex - 1, 20, 2, 4, PAL.pupil);
-    R(f, ex - 2, 19, 1, 1, PAL.eyeWhite);
-    H(f, ex - 3, 17, 6, PAL.lash);
-    X(f, ex - 4, 18, PAL.lash);
-    X(f, ex + 3, 18, PAL.lash);
-    H(f, ex - 3, 25, 6, PAL.irisDeep);
-  }
-
-  X(f, 32, 25, PAL.skinShade);
-
-  // blush, heavier on the big beats
-  H(f, 23, 26, 3, PAL.blush);
-  H(f, 38, 26, 3, PAL.blush);
-  if (p.blush) {
-    X(f, 24, 27, PAL.blush);
-    X(f, 39, 27, PAL.blush);
-  }
-
-  // mouth
-  if (p.mouth === 'open') {
-    R(f, 30, 27, 4, 3, PAL.lash);
-    X(f, 31, 29, PAL.blush);
-  } else if (p.mouth === 'sing') {
-    R(f, 30, 27, 4, 2, PAL.lash);
-  } else {
-    H(f, 30, 28, 4, PAL.lash);
-  }
+  limb(f, tipX, tipY, leaves[0][0], leaves[0][1], 1.6, PAL.leekGreen);
+  limb(f, tipX, tipY, leaves[1][0], leaves[1][1], 1.6, PAL.leekGreenDeep);
+  limb(f, tipX, tipY, leaves[2][0], leaves[2][1], 1.4, PAL.leekGreen);
 }
 
 // ---------------------------------------------------------------- frame entry
@@ -438,33 +381,27 @@ function drawFrame(f) {
   OY = 0;
   legs(f, p, drop);
 
-  // hips and skirt follow the sway
   OX = p.hip;
   OY = drop;
   skirt(f, p);
 
-  // chest shears toward the head, which leads the sway
   OX = Math.round(p.hip * 0.85);
   OY = drop;
   torso(f, p);
-  neck(f, p);
 
-  arm(f, -1, p);
-  var rightHand = arm(f, 1, p);
+  var leekHand = arm(f, -1, p);
+  arm(f, 1, p);
 
   OX = p.hip + p.headDx;
   OY = drop + p.headDy;
-  necktie(f, p);
   head(f, p);
-  band(f, p);
   bangs(f, p);
-  cups(f, p);
   face(f, p);
 
-  // drawn last, from absolute coordinates, so it reads in front of the hair
+  // drawn last, from absolute coordinates, so it reads in front of the fringe
   OX = 0;
   OY = 0;
-  leek(f, rightHand, p);
+  leek(f, leekHand, p);
 
   OX = p.hip + p.headDx;
   OY = drop + p.headDy;

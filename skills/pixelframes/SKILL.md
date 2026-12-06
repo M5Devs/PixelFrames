@@ -179,16 +179,76 @@ down twice: a silhouette in `PAL.outline`, 1px larger on every axis, then the
 real shape on top.
 
 ```js
-E(f, bx, by, 6.2, 6.8, PAL.outline);          // under-shape
-limb(f, bx, by, tipX, tipY, 2.7, PAL.outline);
-E(f, bx, by, 5.0, 5.6, PAL.leekWhite);        // the prop
-limb(f, bx, by, tipX, tipY, 1.9, PAL.leekGreen);
+E(f, bx, by, 6.8, 7.4, PAL.outline);          // under-shape
+limb(f, bx, by, tipX, tipY, 3.0, PAL.outline);
+E(f, bx, by, 5.6, 6.2, PAL.leekWhite);        // the prop
+limb(f, bx, by, tipX, tipY, 2.2, PAL.leekGreen);
 ```
 
 Do the same for arms and hands: they cross the twin-tails, and without the
 under-stroke a raised hand reads as a detached blob floating over the hair.
 Draw the prop **after** the head so it sits in front of the fringe, and give it
 absolute coordinates (`OX = OY = 0`) so it is not shifted twice.
+
+### 4c. Chibi proportions carry the "cute" read
+
+Cuteness at sprite scale is mostly a proportion decision, not a detail one.
+Measure a reference before drawing: the chibi Miku that `bridges/art/miku.js`
+is modelled on (`bridges/art/reference/chibi-miku.jpeg`) is
+about **two heads tall**, with the head half the total height and the body a
+stub. Authoring a 64px character:
+
+| Part | Range | Size |
+| --- | --- | --- |
+| head (hair) | y 2–33 | 31px, 52% of height |
+| torso | y 33–45 | 13px |
+| skirt | y 44–52 | 9px |
+| legs + boots | y 52–63 | 11px |
+| head width | x 17–47 | 31px |
+
+A single rounded rectangle with **different top and bottom corner radii** gives
+both the domed crown and the soft jaw. One uniform radius makes the head read
+as a box; too large a top radius pinches it and detaches the twin-tails.
+
+```js
+function roundedBox(f, x0, y0, x1, y1, rt, rb, c) {
+  for (var y = y0; y <= y1; y++) {
+    var d = 0, r = 0;
+    if (y < y0 + rt) { d = y0 + rt - y; r = rt; }
+    else if (y > y1 - rb) { d = y - (y1 - rb); r = rb; }
+    var inset = d > 0 ? Math.round(r - Math.sqrt(Math.max(0, r * r - d * d))) : 0;
+    H(f, x0 + inset, y, x1 - x0 + 1 - 2 * inset, c);
+  }
+}
+
+roundedBox(f, 17, 2, 47, 33, 10, 9, PAL.hair);   // head: dome on top, round jaw
+roundedBox(f, 23, 15, 41, 33, 8, 4, PAL.skin);   // face: a smaller window
+```
+
+Three rules that do most of the work:
+
+- **The face is a window, not the whole head.** Inset the face box ~6px inside
+  the head box. The hair then frames the cheeks on its own, and you get the
+  chibi look without drawing side locks.
+- **Eyes are solid blocks with one square highlight.** Not an iris, not a pupil
+  ring — a 5×7 `PAL.eye` rectangle with a 2×2 white square near the top edge.
+  Same highlight corner on both eyes (one light source), never mirrored.
+- **Anchor tails inside the crown.** Start the tail chain a few pixels *below*
+  the top edge and a few pixels inboard, so the first segment is hidden behind
+  the head. Started at the outer corner they read as cat ears.
+
+Expression comes from a 2–3px mouth (`open` / `sing` / `smile`) plus blush, and
+from head offset — a `headDx` of ±1px and a `headDy` bob is enough to read as a
+tilt at 10× without rotating anything off the pixel grid.
+
+### 4d. Check that a black outfit survives your backdrop
+
+Reference art is usually shot on a light background; your scene may not be. A
+`#14141f` outfit over a `#0b1026` stage floor is invisible, and the 1px outline
+does not help because it is just as dark. Lift the cloth two steps
+(`#232338`) and keep the outline black — it still reads as black clothing, but
+the silhouette separates from the floor. Verify on a rendered frame, not on the
+sheet over a checkered canvas.
 
 ### 5. Compose the scene
 
